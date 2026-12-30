@@ -1,0 +1,25 @@
+{
+  "layers": [
+    {
+      "kind": "code",
+      "file": "animal-feeding-trough-0.1.0.marrow",
+      "blake3": "141ad2ad7cb6b640c388fc4a42710cbc48122b754db673d29d9cc8725622e6b3",
+      "size": 51815,
+      "entries": 29,
+      "sha256": "1a92c095667f55672d60fffb0a882d52e2646796a4dde7815a7e9c8c2a7eb49f"
+    },
+    {
+      "kind": "assets",
+      "file": "animal-feeding-trough-assets-b9d2449e.zip",
+      "blake3": "b9d2449e4e57383a87c07240af509ccc5703dc95108db1816b042ac0bee1223b",
+      "size": 5143,
+      "entries": 16,
+      "sha256": "89b4691b88d48df58e434c2c5a2f055f856e6180d9c7cb72eb2a3935f054f507"
+    }
+  ],
+  "gameplay_sha256": {
+    "hearts": "4b65dcd33f15951104f077769bf4bbde0ec307db6e39b4000664885df59de125",
+    "approach": "f31efcb5c3f276dd2b36b3f3fa9eb4ff3c067c3351f5917471ae703407bbd24c",
+    "family": "1f57b0b0f0f6bbdf2d3d5f207470feff2721abf7d4cb881781ca267db53668b3"
+  }
+}

@@ -4,6 +4,26 @@ An unofficial port of [Slexom’s Animal Feeding Trough](https://www.curseforge.
 
 Version **0.1.0** targets [Fabric 1.1.0+1.20.1](https://www.curseforge.com/minecraft/mc-mods/animal-feeding-trough/files/5305053). It runs on **Marrow 0.3.25** on both the server and the client. No additional mod, scheduler or configuration is required.
 
+<!-- release-gallery -->
+![Two adult cows enter love mode after eating wheat at the trough.](docs/media/hearts.png)
+
+[Download 0.1.0](https://github.com/FloorIsGround/marrow-animal-feeding-trough/releases/tag/v0.1.0) · Install on both client and server · [Release checks](release/README.md)
+
+<details>
+<summary>More gameplay screenshots</summary>
+
+![Two cows approach a trough stocked with sixteen wheat.](docs/media/approach.png)
+
+Two cows approach a trough stocked with sixteen wheat.
+
+![A calf joins the two adults in the pen after feeding.](docs/media/family.png)
+
+A calf joins the two adults in the pen after feeding.
+
+</details>
+
+<!-- /release-gallery -->
+
 ## Using the trough
 
 Craft one trough with five wooden slabs in a crafting table. Place a slab at each end of a row, then fill the row immediately below it.
@@ -44,6 +64,14 @@ The pack command writes a source archive and a companion asset ZIP. The flag `--
 ## Optional simulated tick service
 
 The built-in schedule works independently. Empty troughs have no feeding deadline. A stocked trough first scans after 1–5 running ticks, then normally every 10. A world can start up to 32 scans per tick. A delayed trough gets one scan when served. Freezing pauses the clock, stepping advances it, and unloading removes the deadline. No animal is fed for missed time.
+
+### Single-package setup
+
+If you have the self-contained server package `marrow-sim-host` 0.2.0, add it to the server or single-player pack and rebuild. The mod detects the service automatically on the first running tick. No client add-on, separate scheduler library, kit or governor is needed. Use only one copy of the host. To switch back, leave the host out of the next build.
+
+The service schedules work in loaded chunks. It never loads chunks or grants extra work for time away. The cost of service calls depends on the workload.
+
+### Alternative setup for developers with split sources
 
 For a local integration with the optional scheduler, place the two separately supplied packages `marrow_sim_host` and `marrow_sim_sched` beside this mod **before fusing**. The tested version pairs are host 0.1.0 with scheduler 0.2.0 and host 0.2.0 with scheduler 0.3.0. Provider distribution is pending. No TPS governor is needed. Given a directory `$provider` containing those two packages, build a disposable multi-mod pack with the following commands.
 

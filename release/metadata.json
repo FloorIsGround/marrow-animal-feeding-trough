@@ -1,0 +1,52 @@
+{
+  "repository": "FloorIsGround/marrow-animal-feeding-trough",
+  "module": ".",
+  "name": "Animal Feeding Trough",
+  "id": "animal-feeding-trough",
+  "version": "0.1.0",
+  "side": "both",
+  "install": "Install on both client and server",
+  "sdk": "^0.3.25",
+  "caps": [
+    "WorldRead",
+    "WorldWrite",
+    "Input",
+    "Hud",
+    "Assets",
+    "Net",
+    "Save"
+  ],
+  "license": "MIT",
+  "definitions": {
+    "block": 1,
+    "item": 1,
+    "state_prop": 1
+  },
+  "upstream": "https://www.curseforge.com/minecraft/mc-mods/animal-feeding-trough/files/5305053",
+  "proof": "https://github.com/Slexom/animal-feeding-trough/blob/86392c70ade8a96ad5cab1aaa3dc9e8013f10a90/LICENSE",
+  "upstream_license": "CC0-1.0 on Fabric",
+  "source_commit": "41a522855d62d02d762422f9bfc6a922326c56d4",
+  "shots": [
+    {
+      "id": "hearts",
+      "title": "Two adult cows enter love mode after eating wheat at the trough.",
+      "before": "approach"
+    },
+    {
+      "id": "approach",
+      "title": "Two cows approach a trough stocked with sixteen wheat."
+    },
+    {
+      "id": "family",
+      "title": "A calf joins the two adults in the pen after feeding."
+    }
+  ],
+  "client_checks": 144,
+  "reference": "Animal Feeding Trough 1.1.0+1.20.1 for Fabric",
+  "authors": "Slexom",
+  "summary": "Stock a feeding trough and let nearby adult animals walk over and eat their breeding food.",
+  "use": "Make a trough from five wooden slabs. Place it where the animals can reach it and add wheat for cows. Each parent eats one piece.",
+  "limit": "Keep the animals and trough loaded. The optional tick service can schedule the scans. The trough does not feed animals during time away or import inventories from Fabric saves.",
+  "credit": "The original Fabric models, blockstate and translations use Slexom’s CC0 dedication. Minecraft supplies the textures. The new Blood code is MIT licensed.",
+  "check": "The player shift-clicked sixteen wheat into the trough. The client verified the initial fill level, three cows after feeding and the lower fill level."
+}

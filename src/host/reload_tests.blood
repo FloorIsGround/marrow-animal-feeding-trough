@@ -1,0 +1,150 @@
+namespace animal_feeding_trough
+
+// SimHost has no asynchronous section loader. Temporarily hiding Y=200 behind
+// its upper bound gives the two reads that disagree on a live chunk arrival.
+priv fn visible_section(host: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, visible: bool) {
+    let info = marrow.world_info_empty()
+    info.min_y = -64i32
+    info.height = if visible { 384i32 } else { 256i32 }
+    marrow.sim_set_world_info(host, 0i32, info)
+}
+
+test "the first loaded frame can look like air before the trough section is available" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let p = Spot { dim: 0i32, x: 1024i32, y: 200i32, z: -1024i32 }
+    let c = p.chunk()
+    let s = server_new()
+    s.levels = [6u32, 7u32, 8u32, 9u32, 10u32]
+    let f = Farm.new()
+    let _ = f.add(p, grain(31u32), 21i32)
+    let _ = f.dirty.insert(c)
+    marrow.sim_container_set_owner(host, marrow.published_owner_key_for_mod_id("animal-feeding-trough"))
+    marrow.sim_set_chunk_loaded(host, c.dim, c.cx, c.cz, true)
+    provide { marrow.SimHost(host) } {
+        assert save_chunk(mut f, c)
+        visible_section(host, false)
+        assert marrow.WorldRead.is_loaded(c.dim, c.cx, c.cz)
+        assert marrow.WorldRead.get_block(p.dim, p.x, p.y, p.z) == 0u32
+        let cell = [0u32; 1]
+        assert marrow.WorldRead.get_blocks(p.dim, p.x, p.y, p.z, 1u32, 1u32, 1u32, mut cell) == 1u32
+        assert cell[0u64] == marrow.BLOCK_UNLOADED
+        let _ = s.arrivals.insert(c)
+        s.ticks = 1u64
+        arrivals(mut s)
+        save_dirty(mut s)
+        let .Some(saved) = read_chunk(c) else { assert false; return }
+        assert saved.len() == 1u64 && saved[0u64].food == grain(31u32) && saved[0u64].xp == 21i32
+        assert s.farm.active.entries.is_empty() && s.farm.dirty.is_empty()
+        assert advances(mut s, false) == 0u64
+        assert marrow.sim_container_hopper_extract(host, p.dim, p.x, p.y, p.z, 0u16, 0u8, 1u32).count == 0u32
+        visible_section(host, true)
+        marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, 8u32)
+        s.ticks += 1u64
+        arrivals(mut s)
+        assert s.farm.clock == 0u64 && s.farm.active.entries.len() == 1u64
+        let .Some(b) = s.farm.find(p) else { assert false; return }
+        assert b.seq != 0u64 && b.food == grain(31u32) && b.xp == 21i32
+        assert marrow.sim_container_hopper_extract(host, p.dim, p.x, p.y, p.z, 0u16, 0u8, 31u32).count == 31u32
+        drain(mut s)
+        assert s.farm.active.entries.is_empty()
+        unload(mut s, c)
+        assert s.farm.rows.is_empty() && s.pending.is_empty()
+    }
+}
+
+test "exhausted section retries keep food and XP dormant through saves and unload" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let p = Spot { dim: 0i32, x: -17i32, y: 200i32, z: 33i32 }
+    let c = p.chunk()
+    let q = p
+    q.y = 64i32
+    let s = server_new()
+    s.levels = [6u32, 7u32, 8u32, 9u32, 10u32]
+    let f = Farm.new()
+    let _ = f.add(p, grain(16u32), 37i32)
+    let _ = f.add(q, grain(4u32), 0i32)
+    let _ = f.dirty.insert(c)
+    marrow.sim_container_set_owner(host, marrow.published_owner_key_for_mod_id("animal-feeding-trough"))
+    marrow.sim_set_chunk_loaded(host, c.dim, c.cx, c.cz, true)
+    provide { marrow.SimHost(host) } {
+        assert save_chunk(mut f, c)
+        visible_section(host, false)
+        marrow.WorldWrite.set_block(q.dim, q.x, q.y, q.z, 7u32)
+        let _ = s.arrivals.insert(c)
+        arrivals(mut s)
+        let .Some(waiting) = s.farm.find(p) else { assert false; return }
+        assert waiting.seq == 0u64 && s.pending.len() == 1u64
+        // A save caused by the lower section must keep the unbound upper row.
+        assert marrow.sim_container_hopper_extract(host, q.dim, q.x, q.y, q.z, 0u16, 0u8, 4u32).count == 4u32
+        drain(mut s)
+        assert s.farm.dirty.contains(c)
+        save_dirty(mut s)
+        for i in 0u64..ACTIVATION_RETRIES.to_u64() {
+            assert s.pending.len() == 1u64
+            s.ticks += 1u64
+            arrivals(mut s)
+            assert advances(mut s, true) == 0u64
+        }
+        assert s.pending.is_empty() && s.farm.active.entries.is_empty()
+        assert s.farm.find(p) == .Some(waiting) && !s.farm.dirty.contains(c)
+        unload(mut s, c)
+        assert s.farm.rows.is_empty() && s.farm.locations.is_empty() && s.pending.is_empty()
+        let _ = s.arrivals.insert(c)
+        arrivals(mut s)
+        assert s.pending.len() == 1u64
+        let newly_placed = p
+        newly_placed.y += 1i32
+        let _ = s.pending.insert(newly_placed, ACTIVATION_RETRIES)
+        unload(mut s, c)
+        assert s.pending.is_empty() && s.farm.rows.is_empty()
+        visible_section(host, true)
+        marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, 8u32)
+        let _ = s.arrivals.insert(c)
+        arrivals(mut s)
+        let .Some(b) = s.farm.find(p) else { assert false; return }
+        assert b.seq != 0u64 && b.id != waiting.id && b.food == grain(16u32) && b.xp == 37i32
+        assert deadline(s.farm.active, b.id) == s.farm.clock + first_delay(p)
+        assert marrow.sim_container_hopper_extract(host, q.dim, q.x, q.y, q.z, 0u16, 0u8, 1u32).count == 0u32
+    }
+}
+
+test "confirmed air and a different block retire a stale row without publishing or spilling it" {
+    for state in [0u32, 1u32] {
+        let host = marrow.sim_new()
+        defer marrow.sim_close(move host)
+        let p = Spot { dim: 0i32, x: 1024i32, y: 200i32, z: -1024i32 }
+        let c = p.chunk()
+        let s = server_new()
+        s.levels = [6u32, 7u32, 8u32, 9u32, 10u32]
+        let f = Farm.new()
+        let _ = f.add(p, grain(16u32), 21i32)
+        let _ = f.dirty.insert(c)
+        marrow.sim_container_set_owner(host, marrow.published_owner_key_for_mod_id("animal-feeding-trough"))
+        marrow.sim_set_chunk_loaded(host, c.dim, c.cx, c.cz, true)
+        provide { marrow.SimHost(host) } {
+            assert save_chunk(mut f, c)
+            visible_section(host, false)
+            let _ = s.arrivals.insert(c)
+            arrivals(mut s)
+            assert s.farm.find(p) is .Some(_) && s.pending.len() == 1u64
+            visible_section(host, true)
+            marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, state)
+            assert state_at(p) == state
+            arrivals(mut s)
+            assert s.pending.is_empty() && s.farm.rows.is_empty() && s.farm.dirty.contains(c)
+            assert s.paint.is_empty() && s.farm.spills.is_empty() && s.farm.active.entries.is_empty()
+            // Removing the last row must flush its deletion at unload,
+            // even if the next periodic world save has not happened yet.
+            unload(mut s, c)
+            let .Some(saved) = read_chunk(c) else { assert false; return }
+            assert saved.is_empty() && !s.farm.dirty.contains(c)
+            marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, 6u32)
+            assert activate(mut s, p)
+            let .Some(fresh) = s.farm.find(p) else { assert false; return }
+            assert fresh.food == empty() && fresh.xp == 0i32
+            assert marrow.sim_container_hopper_extract(host, p.dim, p.x, p.y, p.z, 0u16, 0u8, 1u32).count == 0u32
+        }
+    }
+}

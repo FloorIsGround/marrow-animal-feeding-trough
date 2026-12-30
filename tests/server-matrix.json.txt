@@ -89,7 +89,7 @@
         "execute if data block 8 190 8 Items[{id:\"minecraft:wheat\",count:3}] if data block 24 190 8 Items[{id:\"minecraft:wheat\",count:3}] if data block 40 190 8 Items[{id:\"minecraft:wheat\",count:4}] if data block 8 190 24 Items[{id:\"minecraft:carrot\",count:3}] if data block 24 190 24 Items[{id:\"minecraft:wheat\",count:3}] if data block 40 190 24 Items[{id:\"minecraft:wheat_seeds\",count:3}] run say AFT_CONSERVE"
       ],
       "expect_logs": [
-        "Feeding Trough 0.1.0 ready",
+        "Feeding Trough 0.1.1 ready",
         "AFT_SCHEDULER=standalone",
         "AFT_FROZEN",
         "AFT_WALK",
@@ -137,7 +137,7 @@
         "execute if block 8 191 8 animal_feeding_trough:feeding_trough[level=0] if data block 8 190 8 Items[{id:\"minecraft:wheat\",count:2}] run say AFT_COOLDOWN"
       ],
       "expect_logs": [
-        "Feeding Trough 0.1.0 ready",
+        "Feeding Trough 0.1.1 ready",
         "AFT_SCHEDULER=standalone",
         "AFT_DORMANT",
         "AFT_BREED",
@@ -212,7 +212,7 @@
         "save-all flush"
       ],
       "expect_logs": [
-        "Feeding Trough 0.1.0 ready",
+        "Feeding Trough 0.1.1 ready",
         "AFT_SCHEDULER=standalone",
         "AFT_POSITIVE_CONTROL",
         "AFT_THRESHOLDS",
@@ -320,7 +320,7 @@
         "execute if block -1017 191 -1017 animal_feeding_trough:feeding_trough[level=0] if data block -1017 190 -1017 Items[{id:\"minecraft:carrot\",count:3}] run say AFT_REEXTRACT"
       ],
       "expect_logs": [
-        "Feeding Trough 0.1.0 ready",
+        "Feeding Trough 0.1.1 ready",
         "AFT_SCHEDULER=standalone",
         "AFT_DEPOSIT_SIXTEEN",
         "AFT_PRE_UNLOAD",
@@ -374,7 +374,7 @@
         "execute if block 5 191 5 animal_feeding_trough:feeding_trough[level=0] unless data block 5 190 5 Items[0] run say AFT_NO_STALE"
       ],
       "expect_logs": [
-        "Feeding Trough 0.1.0 ready",
+        "Feeding Trough 0.1.1 ready",
         "AFT_SCHEDULER=standalone",
         "AFT_DEPOSIT_WHEAT",
         "AFT_STOCK",
@@ -419,7 +419,7 @@
         "execute if block 3 191 3 animal_feeding_trough:feeding_trough[level=0] unless data block 3 190 3 Items[0] run say AFT_FRESH"
       ],
       "expect_logs": [
-        "Feeding Trough 0.1.0 ready",
+        "Feeding Trough 0.1.1 ready",
         "AFT_SCHEDULER=standalone",
         "AFT_DEPOSIT_CARROT",
         "AFT_ORIGINAL",
@@ -467,7 +467,7 @@
         "tick unfreeze"
       ],
       "expect_logs": [
-        "Feeding Trough 0.1.0 ready",
+        "Feeding Trough 0.1.1 ready",
         "AFT_SCHEDULER=standalone",
         "AFT_FILLED",
         "AFT_NO_REMOTE",
@@ -539,7 +539,7 @@
         "execute if block 6 191 5 animal_feeding_trough:feeding_trough[level=0] if block 8 191 5 animal_feeding_trough:feeding_trough[level=0] if block 6 191 6 minecraft:comparator{OutputSignal:0} if block 8 191 6 minecraft:comparator{OutputSignal:0} if block 12 191 6 minecraft:comparator{OutputSignal:1} run say AFT_SIGNAL_4"
       ],
       "expect_logs": [
-        "Feeding Trough 0.1.0 ready",
+        "Feeding Trough 0.1.1 ready",
         "AFT_SCHEDULER=standalone",
         "AFT_SIDE_DEPOSIT_1",
         "AFT_SIGNAL_1",

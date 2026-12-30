@@ -126,6 +126,7 @@ priv fn deliver_spills(mut s: Server) needs { marrow.WorldRead, marrow.WorldWrit
         let row = s.farm.spills[i]
         let c = row.at.chunk()
         if !s.seen.contains(c) || !marrow.WorldRead.is_loaded(c.dim, c.cx, c.cz) { continue }
+        if state_at(row.at) == marrow.BLOCK_UNLOADED { continue }
         attempts += 1u32
         let left = deliver(row)
         if left == row { continue }

@@ -118,6 +118,12 @@ test "emptying, refilling, and unloading coalesce into a single cancellation" {
         for i in 0u64..500u64 { assert advances(mut s, true) == 0u64 }
         assert s.farm.deadlines.online && s.farm.deadlines.ready == 0u64
         assert load(mut s, p.chunk())
+        assert s.farm.active.entries.is_empty()
+        s.levels[1u64] = 7u32
+        marrow.sim_container_set_owner(host, marrow.published_owner_key_for_mod_id("animal-feeding-trough"))
+        marrow.sim_set_chunk_loaded(host, p.dim, p.chunk().cx, p.chunk().cz, true)
+        marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, 7u32)
+        arrivals(mut s)
         let .Some(fresh) = s.farm.find(p) else { assert false; return }
         assert fresh.id != b.id && fresh.food == grain(7u32)
         fixture_reply(host, 1001u64, [fresh.id])

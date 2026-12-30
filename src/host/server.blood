@@ -1,5 +1,9 @@
 namespace animal_feeding_trough
 
+// Retry on server frames, including frozen frames. Exhaustion parks the
+// saved row until a new chunk load, block change or interaction.
+priv const ACTIVATION_RETRIES: u8 = 20u8
+
 priv struct Server {
     priv farm: Farm
     priv probed: bool
@@ -11,7 +15,7 @@ priv struct Server {
     priv seen: Set<ChunkKey>
     priv arrivals: Set<ChunkKey>
     priv retry_reads: Set<ChunkKey>
-    priv pending: Set<Spot>
+    priv pending: Map<Spot, u8>
     priv paint: Set<Spot>
     priv levels: [u32; 5]
     priv cursor: u64
@@ -23,7 +27,7 @@ priv fn server_new() -> Server {
     Server {
         farm: Farm.new(), probed: false, hosted_wake: false, census: census_new(), orbs: Vec.new<Watch>(),
         viewers: Vec.new<Viewer>(), session: 0u64, seen: Set.new<ChunkKey>(), arrivals: Set.new<ChunkKey>(),
-        retry_reads: Set.new<ChunkKey>(), pending: Set.new<Spot>(), paint: Set.new<Spot>(), levels: [0u32; 5],
+        retry_reads: Set.new<ChunkKey>(), pending: Map.new<Spot, u8>(), paint: Set.new<Spot>(), levels: [0u32; 5],
         cursor: 0u64, reset: 0u64, ticks: 0u64,
     }
 }
@@ -47,7 +51,13 @@ priv fn ours(s: Server, state: u32) -> bool {
 }
 
 priv fn state_at(p: Spot) -> u32 needs { marrow.WorldRead } {
-    marrow.WorldRead.get_block(p.dim, p.x, p.y, p.z)
+    // A loaded chunk can still lack this section. The scalar API reports
+    // air in that window. Only the volume API distinguishes it from real air.
+    let cell = [marrow.BLOCK_UNLOADED; 1]
+    if marrow.WorldRead.get_blocks(p.dim, p.x, p.y, p.z, 1u32, 1u32, 1u32, mut cell) != 1u32 {
+        return marrow.BLOCK_UNLOADED
+    }
+    cell[0u64]
 }
 
 priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.WorldWrite, marrow.Save } {
@@ -57,8 +67,7 @@ priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.WorldWrite, marr
         let kept = s.farm.positions(c)
         for i in 0u64..kept.len() {
             if s.farm.find(kept[i]) is .Some(b) {
-                s.farm.schedule(b)
-                let _ = s.pending.insert(b.at)
+                let _ = s.pending.insert(b.at, ACTIVATION_RETRIES)
             }
         }
     } else {
@@ -66,8 +75,8 @@ priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.WorldWrite, marr
         for i in 0u64..entries.len() {
             let row = entries[i]
             if row.loose { s.farm.spills.push(row); continue }
-            let _ = s.farm.add(row.at, row.food, row.xp)
-            let _ = s.pending.insert(row.at)
+            let _ = register_basin(mut s.farm, row.at, row.food, row.xp, false)
+            let _ = s.pending.insert(row.at, ACTIVATION_RETRIES)
         }
     }
     let _ = s.seen.insert(c)
@@ -93,8 +102,10 @@ priv fn save_dirty(mut s: Server) needs { marrow.Core, marrow.WorldRead, marrow.
 }
 
 priv fn activate(mut s: Server, p: Spot) -> bool needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let c = p.chunk()
+    if !marrow.WorldRead.is_loaded(c.dim, c.cx, c.cz) { return false }
     let state = state_at(p)
-    if state == marrow.BLOCK_UNLOADED || !load(mut s, p.chunk()) { return false }
+    if state == marrow.BLOCK_UNLOADED || !load(mut s, c) { return false }
     if !ours(s, state) {
         // Never spill stale disk data into a different block. Actual removals
         // go through the committed hook, including explosions and commands.
@@ -114,6 +125,7 @@ priv fn activate(mut s: Server, p: Spot) -> bool needs { marrow.WorldRead, marro
     if b.seq == 0u64 {
         let .Some(bound) = replace(b, b.food) else { return false }
         store(mut s, bound)
+        s.farm.schedule(bound)
     }
     let _ = s.paint.insert(p)
     true
@@ -136,7 +148,8 @@ priv fn changes(mut s: Server) needs { marrow.WorldRead } {
             s.cursor = ev.seq
             if ours(s, ev.state) {
                 let p = Spot { dim: ev.dim, x: ev.x, y: ev.y, z: ev.z }
-                if s.farm.find(p) is .None { let _ = s.pending.insert(p) }
+                if s.farm.find(p) is .Some(b) && b.seq != 0u64 { continue }
+                let _ = s.pending.insert(p, ACTIVATION_RETRIES)
             }
         }
         if n < batch.len() {
@@ -169,11 +182,13 @@ priv fn arrivals(mut s: Server) needs { marrow.Core, marrow.WorldRead, marrow.Wo
         }
     }
     if !s.pending.is_empty() {
-        let work = std.mem.replace<Set<Spot>>(mut s.pending, Set.new<Spot>())
-        let list = work.items_view()
+        let work = std.mem.replace<Map<Spot, u8>>(mut s.pending, Map.new<Spot, u8>())
+        let list = work.keys_view()
         for i in 0u64..list.len() {
             let p = list[i]
-            if !activate(mut s, p) && s.seen.contains(p.chunk()) { let _ = s.pending.insert(p) }
+            if activate(mut s, p) || !s.seen.contains(p.chunk()) { continue }
+            let left = try { work.get(p)? } catch { std.NotFound { .. } => 0u8 }
+            if left > 0u8 { let _ = s.pending.insert(p, left - 1u8) }
         }
     }
 }
@@ -228,7 +243,18 @@ priv fn unload(mut s: Server, c: ChunkKey) needs { marrow.Core, marrow.WorldRead
     let _ = s.arrivals.remove(c)
     let _ = s.retry_reads.remove(c)
     let _ = s.seen.remove(c)
-    if !s.farm.chunks.contains(c) && s.farm.spills.is_empty() { return }
+    // Placement callbacks can queue positions before a row even exists.
+    if !s.pending.is_empty() {
+        let remove = Vec.new<Spot>()
+        let keys = s.pending.keys_view()
+        for i in 0u64..keys.len() {
+            if keys[i].chunk() == c { remove.push(keys[i]) }
+        }
+        for i in 0u64..remove.len() { let _ = s.pending.remove(remove[i]) }
+    }
+    // A confirmed removal or successful spill can leave only a dirty
+    // deletion. Flush that empty frame before the chunk goes away.
+    if !s.farm.chunks.contains(c) && s.farm.spills.is_empty() && !s.farm.dirty.contains(c) { return }
     drain(mut s)
     let list = s.farm.positions(c)
     for i in 0u64..list.len() {
@@ -239,7 +265,6 @@ priv fn unload(mut s: Server, c: ChunkKey) needs { marrow.Core, marrow.WorldRead
     else { marrow.Core.log(.Error, "Feeding Trough retained an unsaved chunk for retry.") }
     for i in 0u64..list.len() {
         let p = list[i]
-        let _ = s.pending.remove(p)
         let _ = s.paint.remove(p)
         unpublish(p)
         if saved { s.farm.forget(p) }
@@ -265,7 +290,7 @@ pub fn on_block_place() needs { marrow.Core } {
     if ev.block_hash != std.hash.xxh64(BLOCK, 0u64) { return }
     let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
     defer marrow.state_release<Server>(move lease)
-    let _ = lease.value.pending.insert(Spot { dim: ev.dim, x: ev.x, y: ev.y, z: ev.z })
+    let _ = lease.value.pending.insert(Spot { dim: ev.dim, x: ev.x, y: ev.y, z: ev.z }, ACTIVATION_RETRIES)
 }
 
 priv fn broken(mut s: Server, p: Spot) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {

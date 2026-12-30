@@ -1,0 +1,95 @@
+"""Generate a Marrow Fleet matrix for a disposable 16-chunk reload test.
+
+Run from the repo root. Supply a staged source directory, optionally followed by
+the same source with the self-contained scheduler host beside it.
+
+python3 tests/section-reload.py.txt "$FLEET_HOST" "$standalone" "$hosted" > "$work/reload.json"
+marrow-fleet matrix "$work/reload.json" --schedule queue --max-concurrency 1
+
+For v0.1.0, pass its staged sources and add --version 0.1.0. The old hay
+surface can survive even when the inventory is gone. Test extraction too.
+"""
+
+import argparse
+import json
+from pathlib import Path
+
+
+ROWS = range(-1024, -960, 16)
+SAMPLES = [(x, z) for x in range(1024, 1088, 16) for z in ROWS]
+ZONE = "1024 -1024 1087 -961"
+TROUGH = "animal_feeding_trough:feeding_trough"
+TIME = "time query gametime"
+
+
+def commands(running):
+    pin = "forceload add " + ZONE
+    steps = ["difficulty peaceful", "gamerule random_tick_speed 0", "scoreboard objectives add aft dummy",
+             "forceload add 0 0", pin, "tick rate 100", "tick freeze", "tick step 128t", TIME, TIME, TIME]
+
+    def fill(y, block):
+        steps.extend(f"fill 1024 {y} {z} 1087 {y} {z} {block}" for z in ROWS)
+
+    def require(condition, marker):
+        checks = " ".join(condition(x, z) for x, z in SAMPLES)
+        steps.append(f"execute {checks} run say AFT_{marker}")
+
+    def level(value, marker):
+        require(lambda x, z: f"if block {x} 200 {z} {TROUGH}[level={value}]", marker)
+
+    fill(200, TROUGH)
+    fill(201, 'minecraft:hopper[facing=down]{Items:[{Slot:0b,id:"minecraft:wheat",count:4}]}')
+    steps.extend(["tick step 80t", TIME])
+    level(1, "STOCKED")
+    require(lambda x, z: f"unless data block {x} 201 {z} Items[0]", "SOURCES_EMPTY")
+    fill(201, "air")
+    steps.extend(["save-all flush", "forceload remove " + ZONE, "tick step 1024t"])
+    steps.extend([TIME] * 16)
+    steps.append("save-all flush")
+    require(lambda x, z: f"unless loaded {x} 200 {z}", "AWAY")
+    if running:
+        steps.append("tick unfreeze")
+    steps.extend([pin, TIME, TIME, TIME, TIME])
+    require(lambda x, z: f"if loaded {x} 200 {z}", "BACK")
+    level(1, "UNCHANGED")
+    steps.extend(["tick freeze"] if running else ["tick step 48t", TIME])
+    fill(199, "minecraft:hopper[facing=down]")
+    steps.extend(["tick step 96t", TIME, "data get block 1024 199 -1024 Items", "data get block 1072 199 -976 Items"])
+    require(lambda x, z: f'if data block {x} 199 {z} Items[{{id:"minecraft:wheat",count:4}}]', "RESTORED")
+    level(0, "DEPLETED")
+    fill(199, "air destroy")
+    # Count every unit, including merged stacks, while item motion is frozen.
+    wheat = '@e[type=item,nbt={Item:{id:"minecraft:wheat"}}]'
+    steps.extend(["scoreboard players set units aft 0",
+                  f"execute as {wheat} store result score @s aft run data get entity @s Item.count",
+                  f"execute as {wheat} run scoreboard players operation units aft += @s aft",
+                  "scoreboard players get units aft", "execute if score units aft matches 1024 run say AFT_CONSERVED",
+                  "tick unfreeze"])
+    return steps
+
+
+def job(args, hosted, running):
+    mode = "marrow-sim-host" if hosted else "standalone"
+    steps = commands(running)
+    expected = [f"Feeding Trough {args.version} ready", f"AFT_SCHEDULER={mode}"]
+    forbidden = json.loads(Path("tests/server-matrix.json.txt").read_text())["jobs"][0]["forbid_logs"]
+    if hosted:
+        expected.append("AFT_FIRST_HOSTED_WAKE")
+        forbidden = [rule.replace("AFT_SCHEDULER=marrow-sim-host", "AFT_SCHEDULER=standalone") for rule in forbidden]
+    expected.extend(step.split("run say ")[1] for step in steps if "run say " in step)
+    return dict(name=f"reload-{mode}-{'running' if running else 'frozen'}", kind="server", hosts=args.host,
+                mod=str((args.hosted if hosted else args.standalone).resolve()), marrow_runtime="0.3.26",
+                level_type="flat", level_seed="304943", cmd_delay_sec=0.75, timeout_sec=350,
+                server_cmds=steps, expect_logs=expected, forbid_logs=forbidden)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("host")
+    parser.add_argument("standalone", type=Path)
+    parser.add_argument("hosted", type=Path, nargs="?")
+    parser.add_argument("--version", default="0.1.1")
+    args = parser.parse_args()
+    jobs = [job(args, hosted, running) for hosted in (False, True) if not hosted or args.hosted
+            for running in (False, True)]
+    print(json.dumps(dict(schedule="queue", max_concurrency=1, jobs=jobs), indent=2))

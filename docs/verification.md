@@ -2,6 +2,12 @@
 
 The tests target Minecraft Java 26.4.1, [Marrow 0.3.25](https://github.com/MarrowMC/marrow/releases/tag/v0.3.25) and Blood 0.0.26. All live jobs use disposable worlds. The reference observations in [Behavior](behavior.md) came from separate Fabric 1.20.1 runs. No captured worlds or game images are part of this project.
 
+## Section reload regression in 0.1.1
+
+The [reload matrix generator](../tests/section-reload.py.txt) targets Marrow 0.3.26. It stocks 256 troughs at Y = 200 across 16 chunks, removes the source hoppers, verifies that all chunks unload, then reloads them while frozen or running. The test samples one inventory per chunk and counts the full output of the hoppers below. The expected total is 1,024 wheat. On v0.1.0 the sampled troughs still showed level 1. The standalone frozen run recovered 512 wheat and the running server with the optional host recovered 640. The exact shortfall depends on section arrival order.
+
+The [SimHost tests](../src/host/reload_tests.blood) model a temporarily unavailable section by changing the simulated build height. They check that saving a different row keeps the hidden inventory and XP intact. Only a confirmed trough publishes a slot and starts a new deadline. A missing section gets up to 20 more server frames, even while frozen. After that the row stays in storage without polling until a chunk reload, block update or interaction. Confirmed air and replacement blocks retire stale records. The save format is unchanged. This fix cannot restore records already overwritten by an earlier version.
+
 ## Dedicated servers
 
 The [server scenarios](../tests/server-matrix.json.txt) check game state using commands and scoreboards. A success message is emitted only when its conditions hold. The jobs require those messages and disallow exceptions, traps, command errors, the wrong scheduler and unexpected failover.
@@ -108,7 +114,7 @@ marrow-fleet matrix "$work/switch.json" --schedule queue --max-concurrency 1 \
 
 ## Local checks
 
-Use the [build commands](../README.md) for strict wiring, sandbox, asset, test, pack and side checks. On Linux, extracting both archives into a clean directory and fusing them with the same toolchain reproduced the standalone build byte for byte. `marrow inspect` verified both compiled digests and the source archive. The standalone artifact contained one mod, 16 assets, one registered item, one block and one state property. The full suite contains 30 Blood tests. Four pure tests can run without the SDK. The other tests include simulated service errors, truncated frames, stale sessions, failed saves and rollback. A seeded test applies 6,144 mixed survival gestures and checks both item conservation by component variant and the proposed transfer plan.
+Use the [build commands](../README.md) for strict wiring, sandbox, asset, test, pack and side checks. On Linux, extracting both archives into a clean directory and fusing them with the same toolchain reproduced the standalone build byte for byte. `marrow inspect` verified both compiled digests and the source archive. The standalone artifact contained one mod, 16 assets, one registered item, one block and one state property. The full suite contains 33 Blood tests. Four pure tests can run without the SDK. The other tests include simulated service errors, truncated frames, stale sessions, failed saves and rollback. A seeded test applies 6,144 mixed survival gestures and checks both item conservation by component variant and the proposed transfer plan.
 
 To run Blood check, lint and tests directly, use a disposable copy of the matching SDK. Set `MARROW_SDK` to its root. This leaves the installed workspace untouched.
 

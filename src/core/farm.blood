@@ -102,7 +102,8 @@ pub fn Farm.schedule(mut f: Farm, b: Basin) {
     set_deadline(mut f, b, next)
 }
 
-pub fn Farm.add(mut f: Farm, p: Spot, food: Stack, xp: i32) -> Basin {
+// Loading a save does not establish that the section or its hopper slot exists.
+priv fn register_basin(mut f: Farm, p: Spot, food: Stack, xp: i32, active: bool) -> Basin {
     if f.find(p) is .Some(old) { return old }
     let b = Basin {
         id: f.next_id, at: p, food, xp, seq: 0u64, epoch: 0u64, turn: 0u32,
@@ -114,8 +115,12 @@ pub fn Farm.add(mut f: Farm, p: Spot, food: Stack, xp: i32) -> Basin {
     let _ = f.chunks.insert(c, move list)
     let _ = f.rows.insert(p, b)
     let _ = f.locations.insert(b.id, p)
-    f.schedule(b)
+    if active { f.schedule(b) }
     b
+}
+
+pub fn Farm.add(mut f: Farm, p: Spot, food: Stack, xp: i32) -> Basin {
+    register_basin(mut f, p, food, xp, true)
 }
 
 // Publish / drain updates can change seq without changing the inventory. Only

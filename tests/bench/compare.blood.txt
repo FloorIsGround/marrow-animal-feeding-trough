@@ -1,0 +1,91 @@
+namespace animal_feeding_trough
+
+// A simple contiguous deadline table is the reference. Both implementations
+// emit the due IDs into reusable vectors, in batches of 100 ticks.
+// Entity queries, service calls, networking and setup are excluded.
+priv fn sample_position(i: u64) -> Spot {
+    Spot { dim: 0i32, x: i.to_i32() - 500i32, y: 65i32, z: 12i32 }
+}
+
+priv fn sample_farm(stride: u64) -> Farm {
+    let f = Farm.new()
+    let wheat = Stack { hash: std.hash.xxh64("minecraft:wheat", 0u64), meta: 0u32, count: 1u32 }
+    for i in 0u64..1000u64 {
+        let a = if stride > 0u64 && i % stride == 0u64 { wheat } else { empty() }
+        let _ = f.add(sample_position(i), a, 0i32)
+    }
+    f
+}
+
+priv fn sample_table(stride: u64) -> Vec<u64> {
+    let due = Vec.filled<u64>(1000u64, 0u64)
+    for i in 0u64..1000u64 {
+        if stride > 0u64 && i % stride == 0u64 {
+            let p = sample_position(i)
+            due[i] = first_delay(p)
+        }
+    }
+    due
+}
+
+priv fn scheduled(mut f: Farm, cap: u64) -> u64 {
+    let count = 0u64
+    for t in 0u64..100u64 {
+        let n = f.step(true, cap)
+        count += n
+    }
+    count
+}
+
+priv fn linear(mut table: Vec<u64>, now: u64, mut due: Vec<u64>) -> u64 {
+    due.clear()
+    for i in 0u64..table.len() {
+        let next = table[i]
+        if next != 0u64 && next <= now {
+            table[i] = now + 10u64
+            due.push(i + 1u64)
+        }
+    }
+    due.len()
+}
+
+test "unthrottled reference and rounds emit the same IDs every tick for empty, sparse and full" {
+    let strides = [0u64, 100u64, 1u64]
+    for i in 0u64..strides.len() {
+        let f = sample_farm(strides[i])
+        let table = sample_table(strides[i])
+        let due = Vec.new<u64>()
+        for tick in 1u64..301u64 {
+            assert f.step(true, 1000u64) == linear(mut table, tick, mut due)
+            for j in 0u64..due.len() { assert f.due[j] == due[j] }
+        }
+    }
+}
+
+priv fn time_rounds(mut b: std.perf.Bencher, stride: u64) -> u64 {
+    let f = sample_farm(stride)
+    let count = 0u64
+    while b.step() { count += scheduled(mut f, 1000u64) }
+    count
+}
+
+priv fn time_table(mut b: std.perf.Bencher, stride: u64) -> u64 {
+    let table = sample_table(stride)
+    let due = Vec.new<u64>()
+    let clock = 0u64
+    let count = 0u64
+    while b.step() {
+        for t in 0u64..100u64 {
+            clock += 1u64
+            count += linear(mut table, clock, mut due)
+        }
+    }
+    count
+}
+
+pub fn bench_empty_rounds(mut b: std.perf.Bencher) -> u64 { time_rounds(mut b, 0u64) }
+pub fn bench_empty_list(mut b: std.perf.Bencher) -> u64 { time_table(mut b, 0u64) }
+pub fn bench_sparse_rounds(mut b: std.perf.Bencher) -> u64 { time_rounds(mut b, 100u64) }
+pub fn bench_sparse_list(mut b: std.perf.Bencher) -> u64 { time_table(mut b, 100u64) }
+pub fn bench_full_rounds(mut b: std.perf.Bencher) -> u64 { time_rounds(mut b, 1u64) }
+pub fn bench_full_list(mut b: std.perf.Bencher) -> u64 { time_table(mut b, 1u64) }

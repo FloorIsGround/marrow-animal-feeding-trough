@@ -1,0 +1,273 @@
+namespace animal_feeding_trough
+
+priv fn test_frame() -> Frame {
+    let content = blank()
+    content.stacks[0u64] = grain(17u32)
+    content.stacks[1u64] = Stack { hash: std.hash.xxh64("minecraft:carrot", 0u64), meta: 23u32, count: 4u32 }
+    Frame { session: 33u64, rev: 7u64, items: content }
+}
+
+test "all menu boundaries and indices are unambiguous" {
+    assert slot_at(78i32, 25i32) is .None
+    assert slot_at(79i32, 25i32) == .Some(0u64)
+    assert slot_at(96i32, 42i32) == .Some(0u64)
+    assert slot_at(97i32, 42i32) is .None
+    assert slot_at(7i32, 83i32) == .Some(1u64)
+    assert slot_at(168i32, 136i32) == .Some(27u64)
+    assert slot_at(7i32, 137i32) is .None
+    assert slot_at(7i32, 141i32) == .Some(28u64)
+    assert slot_at(168i32, 158i32) == .Some(36u64)
+    assert slot_at(169i32, 158i32) is .None
+    let slots = Set.new<u16>()
+    for i in 1u64..39u64 { assert slots.insert(player_slot(i)) }
+    for i in 0u16..36u16 { assert slots.contains(i) }
+    assert player_slot(1u64) == 9u16 && player_slot(28u64) == 0u16
+    assert player_slot(OFF) == 40u16 && player_slot(CURSOR) == 41u16
+}
+
+test "wire formats preserve components and reject malformed or hidden-slot actions" {
+    let f = test_frame()
+    let wire_frame = encode_frame(f)
+    let .Some(back) = decode_frame(wire_frame) else { assert false; return }
+    assert back == f
+    for i in 0u64..640u64 { assert decode_frame(wire_frame[0u64..i]) is .None }
+    wire_frame[28u64] = 100u8
+    assert decode_frame(wire_frame) is .None
+
+    let g = gesture(f, CLICK)
+    g.action = .QuickCraft { drag_mode: 1u8, slot_count: 2u8 }
+    g.drag[1u64] = 36u8
+    let packet = encode_gesture(g)
+    assert decode_gesture(packet) == .Some(g)
+    for i in 0u64..59u64 { assert decode_gesture(packet[0u64..i]) is .None }
+    packet[23u64] = 0u8
+    assert decode_gesture(packet) is .None
+    for slot in 37u8..255u8 {
+        g.slot = slot
+        assert decode_gesture(encode_gesture(g)) is .None
+    }
+    g.slot = OUT
+    assert decode_gesture(encode_gesture(g)) is .None
+    g.slot = 2u8
+    g.drag[1u64] = 0u8
+    g.action = .HotbarSwap { bar_slot: 9u8 }
+    assert decode_gesture(encode_gesture(g)) is .None
+    g.action = .HotbarSwap { bar_slot: 40u8 }
+    assert decode_gesture(encode_gesture(g)) == .Some(g)
+    g.kind = CLOSE
+    assert decode_gesture(encode_gesture(g)) is .None
+}
+
+priv fn example_click(mut m: storage.ContainerSession, id: u8, a: marrow.SlotAction) -> bool {
+    let g = gesture(test_frame(), CLICK)
+    g.slot = id
+    g.action = a
+    apply_gesture(mut m, g, false)
+}
+
+test "ordinary, right, offhand, number, quick move, throw and drag use real stacks" {
+    let m = session_for(9u32, test_spot(0i32))
+    let h = grain(1u32).hash
+    let _ = m.set_slot(1u16, storage.SlotStack.new(h, 17i32, 64i32, 23u32))
+    assert !example_click(mut m, 1u8, .Clone)
+    assert example_click(mut m, 1u8, .QuickMove)
+    assert m.get_slot(0u16).count == 17i32 && m.get_slot(1u16).is_empty()
+    assert example_click(mut m, 0u8, .PickupHalf)
+    assert m.carried.count == 9i32 && m.get_slot(0u16).count == 8i32
+    let g = gesture(test_frame(), CLICK)
+    g.action = .QuickCraft { drag_mode: 1u8, slot_count: 3u8 }
+    for i in 0u64..3u64 { g.drag[i] = (i + 1u64).to_u8() }
+    assert apply_gesture(mut m, g, false)
+    for i in 1u16..4u16 { assert m.get_slot(i).count == 3i32 }
+    assert m.carried.is_empty()
+    assert example_click(mut m, 0u8, .HotbarSwap { bar_slot: 0u8 })
+    assert m.get_slot(0u16).is_empty() && m.get_slot(28u16).count == 8i32
+    assert example_click(mut m, 28u8, .HotbarSwap { bar_slot: 40u8 })
+    assert m.get_slot(37u16).count == 8i32
+    assert example_click(mut m, 1u8, .Drop { full_stack: false })
+    assert m.dropped_items.len() == 1u64 && m.dropped_items[0u64].count == 1i32
+    assert m.dropped_items[0u64].meta_id == 23u32
+    assert example_click(mut m, 2u8, .PickupAll)
+    assert example_click(mut m, 0u8, .PlaceOne)
+    assert m.get_slot(0u16).count == 1i32 && m.carried.count == 2i32
+    assert example_click(mut m, OUT, .PickupHalf)
+    assert m.carried.count == 1i32 && m.dropped_items.len() == 2u64
+}
+
+test "swaps debit the exact component variants before either credit" {
+    let a = blank()
+    let b = blank()
+    a.stacks[28u64] = grain(64u32)
+    a.stacks[OFF] = Stack { hash: grain(1u32).hash, count: 17u32, meta: 41u32 }
+    b.stacks[28u64] = a.stacks[OFF]
+    b.stacks[OFF] = a.stacks[28u64]
+    let changes = plan(a, b)
+    assert changes.len() == 4u64
+    assert changes[0u64].slot == 0u16 && changes[0u64].delta == -64i64
+    assert changes[1u64].slot == 40u16 && changes[1u64].delta == -17i64
+    assert changes[2u64].slot == 0u16 && changes[2u64].delta == 17i64 && changes[2u64].stack.meta == 41u32
+    assert changes[3u64].slot == 40u16 && changes[3u64].delta == 64i64 && changes[3u64].stack.meta == 0u32
+}
+
+test "two viewers cannot replay the same meal, spoof a sender or carry contents out of range" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    marrow.sim_set_mod_slot_id(host, 1u16, "animal-feeding-trough")
+    marrow.sim_set_active_mod_slot(host, 1u16)
+    let p = test_spot(6i32)
+    let c = p.chunk()
+    let food = grain(15u32)
+    marrow.sim_set_chunk_loaded(host, c.dim, c.cx, c.cz, true)
+    marrow.sim_container_set_owner(host, marrow.published_owner_key_for_mod_id("animal-feeding-trough"))
+    marrow.sim_set_item_max_stack(host, food.hash, food.meta, 64u32)
+    marrow.sim_set_item_details_for(host, food.hash, food.meta,
+        marrow.sim_item_details_new(64u32, 0u32, 0u32, 0u64, 0u32, "Wheat", "", [], [], "", "", []))
+    let s = server_new()
+    let _ = s.seen.insert(c)
+    s.levels = [70u32, 71u32, 72u32, 73u32, 74u32]
+    let initial = s.farm.add(p, food, 0i32)
+    let v = marrow.player_vitals_empty()
+    v.game_mode = marrow.GAME_MODE_SURVIVAL
+    v.health = 20.0f32
+    provide { marrow.SimHost(host) } {
+        marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, 71u32)
+        let .Some(bound) = replace(initial, food) else { assert false; return }
+        store(mut s, bound)
+        for id in 1u32..4u32 {
+            let pos = if id == 3u32 { center(p, 25.0f64) } else { center(p, 0.0f64) }
+            let _ = marrow.sim_add_player(host, id, p.dim, pos)
+            marrow.sim_set_player_vitals(host, id, .Some(v))
+            marrow.sim_set_player_may_interact(host, id, p.dim, p.x, p.y, p.z, true)
+            let .Some(items) = capture(id, food) else { assert false; return }
+            assert marrow.WorldWrite.open_screen(id, SCREEN, p.dim, p.x, p.y, p.z)
+            let .Some(menu) = owned_menu(id) else { assert false; return }
+            s.viewers.push(Viewer { player: id, target: bound.id, generation: menu.session_gen,
+                frame: Frame { session: id.to_u64(), rev: 1u64, items }, last_seen: 0u64 })
+        }
+        assert current(s, s.viewers[0u64]) is .Some(_)
+        assert current(s, s.viewers[2u64]) is .None
+        let a = gesture(s.viewers[0u64].frame, CLICK)
+        a.action = .PickupAll
+        let b = gesture(s.viewers[1u64].frame, CLICK)
+        b.action = .PickupAll
+        process(mut s, 2u32, a)
+        assert s.viewers[1u64].frame.rev == 1u64
+        process(mut s, 1u32, a)
+        process(mut s, 2u32, b)
+        assert held_by(s.farm, 1u64) == food
+        assert marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(2u32, 41u16))
+        assert s.viewers[1u64].frame.items.stacks[0u64] == empty()
+        assert s.viewers[0u64].frame.rev == 2u64
+        process(mut s, 1u32, a)
+        assert s.viewers[0u64].frame.rev == 2u64
+        assert held_by(s.farm, 1u64) == food
+        let .Some(blob) = encode_chunk(s.farm, c) else { assert false; return }
+        let .Some(saved) = decode_chunk(c, blob.view_of()) else { assert false; return }
+        assert saved.len() == 2u64 && saved[1u64].loose && saved[1u64].food == food
+        assert marrow.WorldWrite.open_screen(2u32, 987u16, p.dim, p.x, p.y, p.z)
+        assert current(s, s.viewers[1u64]) is .None
+        dismiss(mut s, 1u64, true)
+        let .Some(menu) = marrow.WorldRead.player_open_menu(2u32) else { assert false; return }
+        assert menu.screen_id == 987u16
+        dismiss(mut s, 0u64, false)
+        assert s.farm.held.is_empty()
+        assert marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(1u32, 41u16))
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16) == handle(food)
+    }
+}
+
+test "partial player credit and failed drop both reverse the reservation" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let p = test_spot(-3i32)
+    let s = server_new()
+    let food = grain(5u32)
+    let carrot = Stack { hash: std.hash.xxh64("minecraft:carrot", 0u64), meta: 0u32, count: 4u32 }
+    let initial = s.farm.add(p, food, 0i32)
+    marrow.sim_container_set_owner(host, marrow.published_owner_key_for_mod_id("animal-feeding-trough"))
+    let _ = marrow.sim_add_player(host, 7u32, p.dim, center(p, 0.0f64))
+    marrow.sim_set_item_max_stack(host, food.hash, 0u32, 4u32)
+    marrow.sim_set_item_max_stack(host, carrot.hash, 0u32, 64u32)
+    provide { marrow.SimHost(host) } {
+        assert marrow.WorldWrite.set_player_slot(7u32, 0u16, handle(carrot))
+        let .Some(bound) = replace(initial, food) else { assert false; return }
+        store(mut s, bound)
+        let .Some(old) = capture(7u32, food) else { assert false; return }
+        let swapped = blank()
+        swapped.stacks[0u64] = carrot
+        swapped.stacks[28u64] = food
+        assert !commit(mut s, 7u32, bound, old, swapped, empty())
+        assert marrow.WorldRead.player_slot_get(7u32, 0u16) == handle(carrot)
+        let .Some(now) = s.farm.find(p) else { assert false; return }
+        assert now.food == food && now.seq > bound.seq
+        let throwing = blank()
+        throwing.stacks[28u64] = carrot
+        marrow.sim_set_faults(host, marrow.SimFaultConfig { mask: marrow.SIM_FAULT_DROP_ITEM, skip: 0u16, count: 1u16 })
+        assert !commit(mut s, 7u32, now, old, throwing, food)
+        let .Some(final_row) = s.farm.find(p) else { assert false; return }
+        assert final_row.food == food && final_row.seq > now.seq
+        assert marrow.WorldRead.player_slot_get(7u32, 0u16) == handle(carrot)
+    }
+}
+
+test "drag preview counts respect remainders, caps, variants and slot bounds" {
+    let a = blank()
+    a.stacks[CURSOR] = grain(61u32)
+    let .Some(three) = projected(a, [1u32, 2u32, 3u32], false, 64u32) else { assert false; return }
+    assert three.left == 1u32
+    for i in 1u64..4u64 { assert three.counts[i] == 20u32 }
+    let .Some(two) = projected(a, [1u32, 2u32], false, 64u32) else { assert false; return }
+    assert two.left == 1u32 && two.counts[1u64] == 30u32 && two.counts[2u64] == 30u32
+    a.stacks[CURSOR] = grain(20u32)
+    let .Some(single) = projected(a, [1u32, 2u32, 3u32], true, 64u32) else { assert false; return }
+    assert single.left == 17u32 && single.counts[1u64] == 1u32
+    a.stacks[CURSOR] = grain(61u32)
+    a.stacks[0u64] = grain(50u32)
+    a.stacks[1u64] = grain(3u32)
+    a.stacks[1u64].meta = 1u32
+    let .Some(cap) = projected(a, [0u32, 1u32, 36u32], false, 64u32) else { assert false; return }
+    assert cap.left == 17u32 && cap.counts[0u64] == 64u32 && cap.counts[36u64] == 30u32
+    assert cap.capped[0u64] && !cap.capped[36u64]
+    assert a.stacks[0u64] == grain(50u32) && a.stacks[CURSOR] == grain(61u32)
+    a.stacks[0u64] = grain(34u32)
+    a.stacks[CURSOR] = grain(60u32)
+    let .Some(even) = projected(a, [0u32, 36u32], false, 64u32) else { assert false; return }
+    assert even.left == 0u32 && !even.capped[0u64] && even.counts[0u64] == 64u32
+    assert projected(a, [36u32, 37u32], false, 64u32) is .None
+    assert projected(a, [2u32, 2u32], false, 64u32) is .None
+}
+
+test "remote item frames remap component patches once and never interpret a server handle locally" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let client = marrow.sim_new()
+    defer marrow.sim_close(move client)
+    let bytes = Vec.new<u8>()
+    let canonical = Vec.new<u8>()
+    let remote = 40_001u32
+    let f = test_frame()
+    provide { marrow.SimHost(host) } {
+        let source = marrow.WorldWrite.component_intern_snbt(0u32, marrow.SNBT_ITEM_CUSTOM_DATA, "{tier:2}")
+        assert source != 0u32 && source != marrow.META_ID_INVALID
+        let .Some(patch) = patch_for(source) else { assert false; return }
+        // Use a deliberately different transient handle in the other world.
+        marrow.sim_set_component_bytes(host, remote, 0u64, patch.view_of())
+        f.items.stacks[0u64].meta = remote
+        f.items.stacks[1u64].meta = remote
+        f.items.stacks[CURSOR] = f.items.stacks[1u64]
+        bytes = view_bytes(f)
+        assert bytes.len() == 648u64 + patch.len()
+        canonical = move patch
+    }
+    provide { marrow.SimHost(client) } {
+        let .Some(back) = view_frame(bytes.view_of()) else { assert false; return }
+        let id = back.items.stacks[0u64].meta
+        assert id != remote && id != 0u32 && id != marrow.META_ID_INVALID
+        assert back.items.stacks[CURSOR].meta == id && back.items.stacks[1u64].meta == id
+        let .Some(actual) = patch_for(id) else { assert false; return }
+        assert std.bytes.eq(actual.view_of(), canonical.view_of())
+        let .Some(plain) = view_frame(bytes[0u64..640u64]) else { assert false; return }
+        assert plain.items.stacks[0u64].meta == 0u32 && plain.items.stacks[0u64].count == 17u32
+        for n in 641u64..bytes.len() { assert view_frame(bytes[0u64..n]) is .None }
+    }
+}

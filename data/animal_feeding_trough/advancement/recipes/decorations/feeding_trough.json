@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "slab": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {"items": [{"items": "#minecraft:wooden_slabs"}]}
+    },
+    "known": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {"recipes": "animal_feeding_trough:feeding_trough"}
+    }
+  },
+  "requirements": [["slab", "known"]],
+  "rewards": {"recipes": ["animal_feeding_trough:feeding_trough"]}
+}

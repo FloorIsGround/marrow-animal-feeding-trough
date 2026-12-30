@@ -1,0 +1,344 @@
+{
+  "id": "trough_recipe",
+  "mc_versions": [
+    "26.4.1"
+  ],
+  "timeout_ms": 120000,
+  "strict_input": true,
+  "strict_logs": true,
+  "allow_log_patterns": [
+    "Failed to fetch user properties",
+    "Failed to fetch Realms feature flags",
+    "MinecraftClientHttpException"
+  ],
+  "world": {
+    "name": "trough_recipe",
+    "preset": "superflat",
+    "mode": "creative",
+    "cheats": true,
+    "time": "noon",
+    "weather": "clear",
+    "difficulty": "peaceful"
+  },
+  "steps": [
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 0.5 0 24"
+    },
+    {
+      "type": "cmd",
+      "text": "/fill -5 -61 -4 5 -61 8 minecraft:oak_planks"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 0 -60 3 minecraft:crafting_table"
+    },
+    {
+      "type": "cmd",
+      "text": "/gamemode survival @p"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.0 with minecraft:oak_slab 5"
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if entity @p[advancements={animal_feeding_trough:recipes/decorations/feeding_trough=true}] run say AFT_UNLOCK"
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 15
+    },
+    {
+      "type": "screenshot",
+      "save": "02_panel.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 248,
+        "y": 189,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 2
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 248,
+        "y": 189,
+        "space": "gui",
+        "button": "left",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 270,
+        "y": 122,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 2
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 270,
+        "y": 122,
+        "space": "gui",
+        "button": "right",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 306,
+        "y": 122,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 2
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 306,
+        "y": 122,
+        "space": "gui",
+        "button": "right",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 270,
+        "y": 140,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 2
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 270,
+        "y": 140,
+        "space": "gui",
+        "button": "right",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 288,
+        "y": 140,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 2
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 288,
+        "y": 140,
+        "space": "gui",
+        "button": "right",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 306,
+        "y": 140,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 2
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 306,
+        "y": 140,
+        "space": "gui",
+        "button": "right",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "screenshot",
+      "save": "output.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 364,
+        "y": 140,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 2
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 364,
+        "y": 140,
+        "space": "gui",
+        "button": "left",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 248,
+        "y": 249,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 2
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 248,
+        "y": 249,
+        "space": "gui",
+        "button": "left",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "escape",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 15
+    },
+    {
+      "type": "screenshot",
+      "save": "result.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if items entity @p hotbar.0 animal_feeding_trough:feeding_trough[count=1] unless items entity @p inventory.* minecraft:oak_slab run say AFT_CRAFT"
+    }
+  ],
+  "assertions": [
+    {
+      "type": "ring_counters",
+      "dropped_commands": 0
+    },
+    {
+      "type": "logs_absent",
+      "patterns": [
+        "TRAP_",
+        "CMD_EXEC_FAIL",
+        "Feeding Trough could not",
+        "Invalid resource"
+      ]
+    }
+  ]
+}

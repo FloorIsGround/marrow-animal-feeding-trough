@@ -1,0 +1,76 @@
+namespace animal_feeding_trough
+
+priv fn test_spot(x: i32) -> Spot {
+    Spot { dim: 0i32, x, y: 64i32, z: -1i32 }
+}
+
+priv fn grain(n: u32) -> Stack {
+    Stack { hash: std.hash.xxh64("minecraft:wheat", 0u64), count: n, meta: 0u32 }
+}
+
+test "fixed count levels and last item normalization" {
+    assert level(0u32) == 0u8
+    for n in 1u32..100u32 {
+        let expected: u8 = if n < 16u32 { 1u8 } else if n < 32u32 { 2u8 } else if n < 48u32 { 3u8 } else { 4u8 }
+        assert level(n) == expected
+    }
+    assert grain(2u32).shrink() == grain(1u32)
+    assert grain(1u32).shrink() == empty()
+    assert !grain(0u32).valid() && !grain(100u32).valid()
+}
+
+test "empty sleeps, transition wakes once, freeze and step, stale ids die on reload" {
+    let f = Farm.new()
+    let p = test_spot(-17i32)
+    assert p.chunk().cx == -2i32 && p.chunk().cz == -1i32
+    let b = f.add(p, empty(), 0i32)
+    assert f.active.entries.is_empty()
+    b.food = grain(1u32)
+    f.store(b)
+    assert f.active.entries.len() == 1u64
+    let deadline = f.active.entries[0u64].next
+    assert deadline <= 5u64
+    for i in 0u64..50u64 { assert f.step(false, 8u64) == 0u64 }
+    assert f.clock == 0u64
+    for n in 1u64..deadline { assert f.step(true, 8u64) == 0u64 }
+    assert f.step(true, 8u64) == 1u64
+    assert f.active.entries[0u64].next == deadline + 10u64
+    b.food = empty()
+    f.store(b)
+    assert f.active.entries.is_empty()
+    f.forget(p)
+    assert !f.resolve(b.id).is_some() && f.chunks.is_empty()
+    for i in 0u64..2000u64 { assert f.step(true, 8u64) == 0u64 }
+    let fresh = f.add(p, grain(1u32), 9i32)
+    assert fresh.id != b.id && f.active.entries.len() == 1u64
+    f.store(b)
+    assert f.find(p) == .Some(fresh)
+}
+
+test "bounded drains defer work without discarding it or paying for empty pens" {
+    let f = Farm.new()
+    for x in 0i32..320i32 {
+        let _ = f.add(test_spot(x), if x % 4i32 == 0i32 { grain(1u32) } else { empty() }, 0i32)
+    }
+    let total = 0u64
+    for t in 0u64..42u64 {
+        let count = f.step(true, 3u64)
+        assert count <= 3u64
+        for i in 0u64..count {
+            let .Some(b) = f.resolve(f.due[i]) else { assert false; return }
+            assert b.food == grain(1u32)
+            b.food = empty()
+            f.store(b)
+        }
+        total += count
+    }
+    assert total == 80u64 && f.active.entries.is_empty()
+}
+
+test "a meal requires horizontal and vertical reach" {
+    assert near_mouth(1.0f64, 0.0f64, 0.0f64)
+    assert near_mouth(0.0f64, 0.5625f64, 0.0f64)
+    assert !near_mouth(1.2f64, 0.0f64, 1.2f64)
+    assert !near_mouth(0.0f64, 1.0f64, 0.0f64)
+    assert !near_mouth(0.0f64, -1.0f64, 0.0f64)
+}

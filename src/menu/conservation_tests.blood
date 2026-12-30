@@ -1,0 +1,69 @@
+namespace animal_feeding_trough
+
+// Replay the actual proposed inventory debits and credits independently of
+// the SDK session. The server-owned slot and cursor have separate commit paths.
+priv fn verify_plan(old: Contents, next: Contents) {
+    let steps = plan(old, next)
+    let slots = [empty(); 41]
+    for i in 1u64..CURSOR { slots[player_slot(i).to_u64()] = old.stacks[i] }
+    let credit = false
+    for i in 0u64..steps.len() {
+        let a = steps[i]
+        let j = a.slot.to_u64()
+        let was = slots[j]
+        assert a.delta != 0i64 && (!credit || a.delta > 0i64)
+        credit = a.delta > 0i64
+        if was != empty() { assert a.stack.hash == was.hash && a.stack.meta == was.meta }
+        let n = was.count.to_i64() + a.delta
+        assert n >= 0i64 && n <= 99i64
+        slots[j] = if n == 0i64 { empty() } else { Stack { hash: a.stack.hash, meta: a.stack.meta, count: n.to_u32() } }
+    }
+    for i in 1u64..CURSOR { assert slots[player_slot(i).to_u64()] == next.stacks[i] }
+}
+
+test "mixed survival gestures conserve each item variant and agree with the transfer plan" {
+    let rng = storage.fuzz_rng(0xA17F_EED5u64)
+    let changed = 0u64
+    let variants = [grain(1u32).hash, std.hash.xxh64("minecraft:egg", 0u64),
+                    std.hash.xxh64("minecraft:iron_pickaxe", 0u64)]
+    let limits = [64i32, 16i32, 1i32]
+    for run in 0u64..48u64 {
+        let m = session_for(9u32, test_spot(0i32))
+        for j in 0u16..38u16 {
+            if rng.next_range(4u64) == 0u64 { continue }
+            let k = rng.next_range(3u64)
+            let count = 1i32 + rng.next_range(limits[k].to_u64()).to_i32()
+            let meta = rng.next_range(3u64).to_u32()
+            let _ = m.set_slot(j, storage.SlotStack.new(variants[k], count, limits[k], meta))
+        }
+        let initial = storage.MassLedger.from_session(m)
+        for step in 0u64..128u64 {
+            let g = gesture(test_frame(), CLICK)
+            g.slot = rng.next_range(37u64).to_u8()
+            g.action = match rng.next_range(11u64) {
+                0u64 => .PickupAll,
+                1u64 => .PickupHalf,
+                2u64 => .PlaceOne,
+                3u64 => .QuickMove,
+                4u64 => .HotbarSwap { bar_slot: rng.next_range(9u64).to_u8() },
+                5u64 => .HotbarSwap { bar_slot: 40u8 },
+                6u64 => .PickupAllMatching,
+                7u64 => .Drop { full_stack: rng.next_range(2u64) == 1u64 },
+                8u64 => { g.slot = OUT; .PickupHalf },
+                9u64 => { g.slot = OUT; .PickupAll },
+                _ => {
+                    let n = 2u64 + rng.next_range(8u64)
+                    for j in 0u64..n { g.drag[j] = ((g.slot.to_u64() + j * 7u64) % 37u64).to_u8() }
+                    .QuickCraft { drag_mode: 1u8 + rng.next_range(2u64).to_u8(), slot_count: n.to_u8() }
+                },
+            }
+            let .Some(decoded) = decode_gesture(encode_gesture(g)) else { assert false; return }
+            let before = extract(m)
+            if apply_gesture(mut m, decoded, false) { changed += 1u64 }
+            assert storage.check_session_stack_bounds(m).is_ok()
+            assert initial.check_eq(storage.MassLedger.from_session(m)).is_ok()
+            verify_plan(before, extract(m))
+        }
+    }
+    assert changed > 1000u64
+}

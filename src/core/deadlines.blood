@@ -1,0 +1,88 @@
+namespace animal_feeding_trough
+
+// A provider can choose which IDs run. It cannot advance time, change stored
+// items, or authorize an extra scan. Keep the original deadlines in Rounds.
+@derive(Copy)
+priv struct Notice {
+    priv id: u64
+    priv chunk: ChunkKey
+    priv next: u64
+}
+
+priv struct Deadlines {
+    priv online: bool
+    priv origin: u64
+    priv ready: u64
+    priv future: [u64; 11]
+    priv changes: Vec<Notice>
+    priv queued: Map<u64, u64>
+}
+
+priv fn deadlines_new() -> Deadlines {
+    Deadlines { online: false, origin: 0u64, ready: 0u64, future: [0u64; 11],
+        changes: Vec.new<Notice>(), queued: Map.new<u64, u64>() }
+}
+
+priv fn deadline(r: Rounds, id: u64) -> u64 {
+    let i = try { r.index.get(id)? } catch { std.NotFound { .. } => return 0u64 }
+    r.entries[i].next
+}
+
+// No deadline is more than ten ticks out. One count per future tick lets us
+// detect a missed wake without iterating the active pens or polling while idle.
+// Zero is reserved for a cancellation. Repeated changes before a submission
+// only send the last state for that instance.
+priv fn changed(mut d: Deadlines, now: u64, old: u64, change: Notice) {
+    if old == change.next { return }
+    if old > now { d.future[old % 11u64] -= 1u64 }
+    else if old > 0u64 { d.ready -= 1u64 }
+    if change.next > now { d.future[change.next % 11u64] += 1u64 }
+    else if change.next > 0u64 { d.ready += 1u64 }
+    let i = try { d.queued.get(change.id)? } catch { std.NotFound { .. } => d.changes.len() }
+    if i == d.changes.len() {
+        let _ = d.queued.insert(change.id, i)
+        d.changes.push(change)
+    } else { d.changes[i] = change }
+}
+
+priv fn set_deadline(mut f: Farm, b: Basin, next: u64) {
+    if f.deadlines.online {
+        let old = deadline(f.active, b.id)
+        changed(mut f.deadlines, f.clock, old, Notice { id: b.id, chunk: b.at.chunk(), next })
+    }
+    if next == 0u64 { withdraw(mut f.active, b.id) }
+    else { enroll(mut f.active, b.id, next) }
+}
+
+priv fn connect(mut f: Farm, origin: u64) {
+    f.deadlines.online = true
+    f.deadlines.origin = origin
+    for i in 0u64..f.active.entries.len() {
+        let turn = f.active.entries[i]
+        let .Some(b) = f.resolve(turn.id) else { continue }
+        changed(mut f.deadlines, f.clock, 0u64, Notice { id: b.id, chunk: b.at.chunk(), next: turn.next })
+    }
+}
+
+priv fn ready_count(mut d: Deadlines, now: u64, limit: u64) -> u64 {
+    d.ready += d.future[now % 11u64]
+    d.future[now % 11u64] = 0u64
+    if d.ready > limit { limit } else { d.ready }
+}
+
+// A corrupt provider clock must not wrap a later deadline into the past.
+priv fn provider_tick(origin: u64, tick: u64) -> Option<u64> {
+    if tick == 0u64 || tick - 1u64 > std.u64.MAX - origin { return .None }
+    .Some(origin + (tick - 1u64))
+}
+
+priv fn eligible(f: Farm, ids: [u64], expected: u64, tick: u64) -> bool {
+    if provider_tick(f.deadlines.origin, f.clock) != .Some(tick) || ids.len() != expected { return false }
+    for i in 0u64..ids.len() {
+        let id = ids[i]
+        let next = deadline(f.active, id)
+        if next == 0u64 || next > f.clock { return false }
+        for j in 0u64..i { if ids[j] == id { return false } }
+    }
+    true
+}

@@ -1,0 +1,79 @@
+namespace animal_feeding_trough
+
+@derive(Copy, Eq, Hash)
+pub struct ChunkKey {
+    priv dim: i32
+    priv cx: i32
+    priv cz: i32
+}
+
+priv fn block_chunk(n: i32) -> i32 {
+    let c = n / 16i32
+    if n < 0i32 && n % 16i32 != 0i32 { c - 1i32 } else { c }
+}
+
+pub fn ChunkKey.from_block(dim: i32, x: i32, z: i32) -> ChunkKey {
+    ChunkKey { dim, cx: block_chunk(x), cz: block_chunk(z) }
+}
+
+// Only stocked troughs have a turn. Keep this list dense so that the normal
+// case costs a short sequential read, with no lookups for sleeping troughs.
+@derive(Copy)
+priv struct Turn {
+    priv id: u64
+    priv next: u64
+}
+
+priv struct Rounds {
+    priv entries: Vec<Turn>
+    priv index: Map<u64, u64>
+    priv cursor: u64
+}
+
+priv fn rounds_new() -> Rounds {
+    Rounds { entries: Vec.new<Turn>(), index: Map.new<u64, u64>(), cursor: 0u64 }
+}
+
+// Adjacent placements get different first scan times. Coordinates are promoted
+// before multiplying so negative coordinates and both i32 limits are safe.
+priv fn first_delay(p: Spot) -> u64 {
+    let phase = p.x.to_i64() + 2i64 * p.y.to_i64() + 3i64 * p.z.to_i64() + p.dim.to_i64()
+    1u64 + ((phase % 5i64 + 5i64) % 5i64).to_u64()
+}
+
+priv fn enroll(mut r: Rounds, id: u64, next: u64) {
+    let turn = Turn { id, next }
+    let existing = try { r.index.get(id)? } catch { std.NotFound { .. } => r.entries.len() }
+    if existing < r.entries.len() { r.entries[existing] = turn }
+    else {
+        let _ = r.index.insert(id, existing)
+        r.entries.push(turn)
+    }
+}
+
+priv fn withdraw(mut r: Rounds, id: u64) {
+    let .Some(i) = r.index.remove(id) else { return }
+    let last = try { r.entries.pop()? } catch { std.NotFound { .. } => return }
+    if i < r.entries.len() {
+        r.entries[i] = last
+        let _ = r.index.insert(last.id, i)
+    }
+    if r.cursor >= r.entries.len() { r.cursor = 0u64 }
+}
+
+// Rotate through active pens. Stop as soon as the scan budget is spent. A
+// deferred meal is never multiplied by time elapsed, even after a long delay.
+priv fn select_due(mut r: Rounds, now: u64, limit: u64, mut due: Vec<u64>) -> u64 {
+    let count = r.entries.len()
+    if count == 0u64 || limit == 0u64 { return 0u64 }
+    for visited in 0u64..count {
+        let i = r.cursor
+        r.cursor = if i + 1u64 == count { 0u64 } else { i + 1u64 }
+        let turn = r.entries[i]
+        if turn.next > now { continue }
+        due.push(turn.id)
+        r.entries[i] = Turn { id: turn.id, next: now + 10u64 }
+        if due.len() == limit { break }
+    }
+    due.len()
+}

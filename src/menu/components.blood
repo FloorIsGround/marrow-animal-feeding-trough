@@ -1,0 +1,52 @@
+namespace animal_feeding_trough
+
+// Component handles are local to an intern table. Transmit each canonical
+// patch once, prioritizing the trough and the carried item. Oversized previews
+// use the base item, while all authoritative transfers keep the full variant.
+priv const PREVIEW_LIMIT: u64 = 648u64 + marrow.CLIENT_COMPONENT_INTERN_MAX_BYTES
+
+priv fn view_bytes(f: Frame) -> Vec<u8> needs { marrow.WorldRead } {
+    let base = encode_frame(f)
+    let out = Vec.with_capacity<u8>(640u64)
+    for i in 0u64..base.len() { out.push(base[i]) }
+    let included = Set.new<u32>()
+    for i in 0u64..39u64 {
+        let slot = if i == 1u64 { CURSOR } else if i > 1u64 { i - 1u64 } else { 0u64 }
+        let meta = f.items.stacks[slot].meta
+        if meta == 0u32 || !included.insert(meta) { continue }
+        let probe: [u8; 0] = []
+        let n = marrow.WorldRead.component_export(meta, mut probe)
+        if n <= 0i64 || n.to_u64() + 8u64 + out.len() > PREVIEW_LIMIT { continue }
+        let patch = Vec.filled<u8>(n.to_u64(), 0u8)
+        if marrow.WorldRead.component_export(meta, mut patch.view_of_mut()) != n { continue }
+        let header = [0u8; 8]
+        wire.put_u32_le(mut header, 0u64, meta)
+        wire.put_u32_le(mut header, 4u64, n.to_u32())
+        for j in 0u64..header.len() { out.push(header[j]) }
+        out.append_move(move patch)
+    }
+    out
+}
+
+priv fn view_frame(bytes: [u8]) -> Option<Frame> needs { marrow.Ui } {
+    if bytes.len() < 640u64 || bytes.len() > PREVIEW_LIMIT { return .None }
+    let .Some(f) = decode_frame(bytes[0u64..640u64]) else { return .None }
+    let local = Map.new<u32, u32>()
+    let off = 640u64
+    while off < bytes.len() {
+        if bytes.len() - off < 8u64 || local.len() >= 39u64 { return .None }
+        let remote = wire.get_u32_le(bytes, off)
+        let size = wire.get_u32_le(bytes, off + 4u64).to_u64()
+        off += 8u64
+        if remote == 0u32 || local.contains(remote) || size == 0u64 || size > bytes.len() - off { return .None }
+        let id = marrow.Ui.component_intern_client(bytes[off..off + size])
+        let _ = local.insert(remote, if id == marrow.META_ID_INVALID { 0u32 } else { id })
+        off += size
+    }
+    for i in 0u64..39u64 {
+        let remote = f.items.stacks[i].meta
+        if remote == 0u32 { continue }
+        f.items.stacks[i].meta = try { local.get(remote)? } catch { std.NotFound { .. } => 0u32 }
+    }
+    .Some(f)
+}

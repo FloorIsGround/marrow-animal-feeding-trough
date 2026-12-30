@@ -1,0 +1,199 @@
+{
+  "schedule": "queue",
+  "max_concurrency": 1,
+  "jobs": [
+    {
+      "name": "trough-recipe",
+      "kind": "client",
+      "hosts": "SET_HOST",
+      "mod": "..",
+      "marrow_runtime": "0.3.25",
+      "timeout_sec": 330,
+      "scenario": "e2e/recipe.json.txt",
+      "expect_shots": [
+        "02_panel.png",
+        "output.png",
+        "result.png"
+      ],
+      "expect_logs": [
+        "AFT_SCHEDULER=standalone",
+        "AFT_UNLOCK",
+        "AFT_CRAFT"
+      ],
+      "forbid_logs": [
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+      ]
+    },
+    {
+      "name": "trough-claim",
+      "kind": "client",
+      "hosts": "SET_HOST",
+      "mod": "..",
+      "marrow_runtime": "0.3.25",
+      "timeout_sec": 330,
+      "scenario": "e2e/claim.json.txt",
+      "expect_shots": [
+        "02_panel.png",
+        "after.png"
+      ],
+      "expect_logs": [
+        "AFT_SCHEDULER=standalone",
+        "AFT_NEAR",
+        "AFT_BANK",
+        "AFT_BEFORE",
+        "AFT_RETAIN",
+        "AFT_AWARDED",
+        "AFT_ONLY_ONCE"
+      ],
+      "forbid_logs": [
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+      ]
+    },
+    {
+      "name": "trough-recover",
+      "kind": "client",
+      "hosts": "SET_HOST",
+      "mod": "..",
+      "marrow_runtime": "0.3.25",
+      "timeout_sec": 330,
+      "scenario": "e2e/recover.json.txt",
+      "expect_shots": [
+        "02_panel.png",
+        "halved.png",
+        "swapped.png",
+        "shift_to_player.png",
+        "going_away.png",
+        "out_of_range.png",
+        "before_break.png",
+        "dismissed.png"
+      ],
+      "expect_logs": [
+        "AFT_SCHEDULER=standalone",
+        "AFT_SWAP",
+        "AFT_SHIFT_OUT",
+        "AFT_REFUNDED",
+        "AFT_BROKEN_WITH_CURSOR"
+      ],
+      "forbid_logs": [
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+      ]
+    },
+    {
+      "name": "trough-menu",
+      "kind": "client",
+      "hosts": "SET_HOST",
+      "mod": "..",
+      "marrow_runtime": "0.3.25",
+      "timeout_sec": 330,
+      "scenario": "e2e/menu.json.txt",
+      "expect_shots": [
+        "01_empty.png",
+        "02_panel.png",
+        "hovered.png",
+        "clean.png",
+        "center.png",
+        "edge.png",
+        "held.png",
+        "carried.png",
+        "left_two.png",
+        "left_drag.png",
+        "left_release.png",
+        "left_first.png",
+        "left_split.png",
+        "right_two.png",
+        "right_drag.png",
+        "right_release.png",
+        "right_first.png",
+        "right_split.png",
+        "cap_drag.png",
+        "cap_offset.png",
+        "cap_release.png",
+        "cap_first.png",
+        "cap_split.png",
+        "single.png",
+        "outside_right.png",
+        "outside_left.png",
+        "even_drag.png",
+        "even_offset.png",
+        "even_release.png",
+        "even_first.png",
+        "even_split.png",
+        "limit_drag.png",
+        "limit_offset.png",
+        "limit_release.png",
+        "limit_first.png",
+        "limit_split.png"
+      ],
+      "expect_logs": [
+        "AFT_SCHEDULER=standalone",
+        "AFT_REMAINDER",
+        "AFT_SPLIT",
+        "AFT_PAINT",
+        "AFT_CAPPED",
+        "AFT_DROPPED",
+        "AFT_EVEN",
+        "AFT_LIMIT"
+      ],
+      "forbid_logs": [
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+      ]
+    },
+    {
+      "name": "trough-levels",
+      "kind": "client",
+      "hosts": "SET_HOST",
+      "mod": "..",
+      "marrow_runtime": "0.3.25",
+      "timeout_sec": 330,
+      "scenario": "e2e/levels.json.txt",
+      "expect_shots": [
+        "before.png",
+        "placed.png",
+        "02_panel.png",
+        "loaded.png",
+        "full.png",
+        "after_pull.png",
+        "all_levels.png",
+        "overhead.png",
+        "oblique.png"
+      ],
+      "expect_logs": [
+        "AFT_SCHEDULER=standalone",
+        "AFT_PLACED",
+        "AFT_FILLED",
+        "AFT_DRAINED",
+        "AFT_ALL_LEVELS"
+      ],
+      "forbid_logs": [
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+      ]
+    },
+    {
+      "name": "trough-journey",
+      "kind": "client",
+      "hosts": "SET_HOST",
+      "mod": "..",
+      "marrow_runtime": "0.3.25",
+      "timeout_sec": 330,
+      "scenario": "e2e/journey.json.txt",
+      "expect_shots": [
+        "02_panel.png",
+        "start.png",
+        "approach.png",
+        "arrived.png",
+        "meal.png"
+      ],
+      "expect_logs": [
+        "AFT_SCHEDULER=standalone",
+        "AFT_SUPPLIED",
+        "AFT_HELD_STILL",
+        "AFT_APPROACHING",
+        "AFT_IN_LOVE",
+        "AFT_MEAL_PAID"
+      ],
+      "forbid_logs": [
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+      ]
+    }
+  ]
+}

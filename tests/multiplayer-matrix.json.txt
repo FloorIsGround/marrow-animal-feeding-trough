@@ -1,0 +1,35 @@
+{
+  "schedule": "queue",
+  "max_concurrency": 1,
+  "jobs": [
+    {
+      "name": "trough-race",
+      "kind": "multiplayer",
+      "hosts": "SET_HOST",
+      "mod": "..",
+      "marrow_runtime": "0.3.25",
+      "level_type": "flat",
+      "level_seed": "42",
+      "width": 960,
+      "height": 600,
+      "render": "software",
+      "timeout_sec": 520,
+      "server_cmds": [
+        "forceload add -8 -8 8 8"
+      ],
+      "server_expect_logs": [
+        "AFT_SCHEDULER=standalone",
+        "AFT_ONE_WINNER",
+        "AFT_NO_SPILL",
+        "AFT_TOOL_UNIQUE"
+      ],
+      "server_forbid_logs": [
+        "re:ERROR|Exception|TRAP_|trap:|FATAL|CMD_EXEC_FAIL|Invalid resource|Feeding Trough could not|Feeding Trough retained|Unknown or incomplete|Incorrect argument|Failed to parse|Expected whitespace|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+      ],
+      "clients": [
+        "TroughWest=e2e/west.json.txt",
+        "TroughEast=e2e/east.json.txt"
+      ]
+    }
+  ]
+}

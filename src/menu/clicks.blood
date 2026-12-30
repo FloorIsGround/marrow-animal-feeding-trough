@@ -1,0 +1,185 @@
+namespace animal_feeding_trough
+
+priv fn capture(player: u32, food: Stack) -> Option<Contents> needs { marrow.WorldRead } {
+    // Refuse to borrow a cursor belonging to a different container.
+    if !marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(player, 41u16)) { return .None }
+    let contents = blank()
+    contents.stacks[0u64] = food
+    for i in 1u64..CURSOR {
+        let a = marrow.WorldRead.player_slot_get(player, player_slot(i))
+        if marrow.stack_handle_is_empty(a) { continue }
+        if a.amount > 99i64 || a.aux_val > 0xFFFF_FFFEu64 { return .None }
+        contents.stacks[i] = Stack { hash: a.key.bits, meta: a.aux_val.to_u32(), count: a.amount.to_u32() }
+    }
+    .Some(contents)
+}
+
+priv fn from_slot(a: storage.SlotStack) -> Stack {
+    if a.is_empty() { return empty() }
+    Stack { hash: a.item_hash, meta: a.meta_id, count: a.count.to_u32() }
+}
+
+priv fn session_for(player: u32, p: Spot) -> storage.ContainerSession {
+    let m = storage.ContainerSession.new(player.to_u64(), SCREEN.to_u32(), p.dim, p.x, p.y, p.z)
+    let _ = m.add_slot(.MachineInput, 0u8, 80i16, 26i16, 0i32, 0u64)
+    for i in 0i32..36i32 {
+        let x = 8i32 + 18i32 * (i % 9i32)
+        let y = 84i32 + 18i32 * (i / 9i32)
+        if i < 27i32 {
+            let _ = m.add_slot(.PlayerMain, 1u8, x.to_i16(), y.to_i16(), 0i32, 0u64)
+        } else {
+            let _ = m.add_slot(.PlayerHotbar, 2u8, x.to_i16(), 142i16, 0i32, 0u64)
+        }
+    }
+    let _ = m.add_slot(.PlayerOffhand, 3u8, 0i16, 0i16, 0i32, 0u64)
+    m.add_rule(0u8, 2u8, 0u8, true)
+    m.add_rule(0u8, 1u8, 1u8, true)
+    m.add_rule(1u8, 0u8, 0u8, false)
+    m.add_rule(2u8, 0u8, 0u8, false)
+    m
+}
+
+priv fn fill_session(mut m: storage.ContainerSession, old: Contents) -> bool needs { marrow.WorldRead } {
+    for i in 0u64..39u64 {
+        let a = old.stacks[i]
+        if a.count == 0u32 { continue }
+        let .Some(info) = marrow.WorldRead.item_details_for(a.hash, a.meta) else { return false }
+        if info.max_stack == 0u32 || info.max_stack > 99u32 || info.max_stack < a.count { return false }
+        let stack = storage.SlotStack.new(a.hash, a.count.to_i32(), info.max_stack.to_i32(), a.meta)
+        if i == CURSOR { m.carried = stack }
+        else { let _ = m.set_slot(i.to_u16(), stack) }
+    }
+    m.clear_dirty()
+    true
+}
+
+priv fn click(mut m: storage.ContainerSession, slot: i32, a: storage.SlotAction, param: i32, creative: bool) -> bool {
+    let rev = m.screen_rev
+    storage.apply_click(mut m, rev, slot, a, param, creative, true).changed
+}
+
+priv fn apply_gesture(mut m: storage.ContainerSession, g: Gesture, creative: bool) -> bool {
+    let slot = if g.slot == OUT { storage.CONTAINER_SLOT_OUTSIDE } else { g.slot.to_i32() }
+    match g.action {
+        .PickupAll => click(mut m, slot, .PickupLeft, 0i32, creative),
+        .PlaceAll => click(mut m, slot, .PickupLeft, 0i32, creative),
+        .PickupHalf => click(mut m, slot, .PickupRight, 0i32, creative),
+        .PlaceOne => click(mut m, slot, .PickupRight, 0i32, creative),
+        .QuickMove => click(mut m, slot, .QuickMove, 0i32, creative),
+        .HotbarSwap { bar_slot } => m.carried.is_empty() && click(mut m, slot, .SwapHotbar, bar_slot.to_i32(), creative),
+        .Drop { full_stack } => {
+            if !m.carried.is_empty() { return false }
+            let a: storage.SlotAction = if full_stack { .ThrowAll } else { .ThrowOne }
+            click(mut m, slot, a, 0i32, creative)
+        },
+        .Clone => creative && click(mut m, slot, .CloneCreative, 0i32, true),
+        .PickupAllMatching => click(mut m, slot, .PickupAll, 0i32, creative),
+        .QuickCraft { drag_mode, slot_count } => {
+            if drag_mode == 3u8 && !creative { return false }
+            let base = (drag_mode.to_i32() - 1i32) * 4i32
+            let _ = click(mut m, storage.CONTAINER_SLOT_OUTSIDE, .QuickCraft, base, creative)
+            for i in 0u64..slot_count.to_u64() {
+                let _ = click(mut m, g.drag[i].to_i32(), .QuickCraft, base + 1i32, creative)
+            }
+            click(mut m, storage.CONTAINER_SLOT_OUTSIDE, .QuickCraft, base + 2i32, creative)
+        },
+        .None => false,
+    }
+}
+
+priv fn extract(m: storage.ContainerSession) -> Contents {
+    let out = blank()
+    for i in 0u64..38u64 { out.stacks[i] = from_slot(m.get_slot(i.to_u16())) }
+    out.stacks[CURSOR] = from_slot(m.carried)
+    out
+}
+
+@derive(Copy, Eq)
+priv struct Change {
+    priv slot: u16
+    priv stack: Stack
+    priv delta: i64
+}
+
+priv fn transfer(player: u32, step: Change, simulate: bool) -> i64 needs { marrow.WorldWrite } {
+    marrow.WorldWrite.player_inventory_transfer(player, step.slot, step.stack.hash, step.stack.meta,
+        step.delta, 0u16, simulate).moved
+}
+
+// Schedule all removals before insertions, including both halves of a swap.
+priv fn plan(old: Contents, next: Contents) -> Vec<Change> {
+    let steps = Vec.new<Change>()
+    for phase in 0u64..2u64 {
+        for i in 1u64..CURSOR {
+            let a = old.stacks[i]
+            let b = next.stacks[i]
+            if a == b { continue }
+            let same = a.hash == b.hash && a.meta == b.meta
+            let slot = player_slot(i)
+            if phase == 0u64 && a.count > 0u32 {
+                let n = if same { a.count.to_i64() - b.count.to_i64() } else { a.count.to_i64() }
+                if n > 0i64 { steps.push(Change { slot, stack: a, delta: -n }) }
+            } else if phase == 1u64 && b.count > 0u32 {
+                let n = if same { b.count.to_i64() - a.count.to_i64() } else { b.count.to_i64() }
+                if n > 0i64 { steps.push(Change { slot, stack: b, delta: n }) }
+            }
+        }
+    }
+    steps
+}
+
+priv fn undo(player: u32, mut steps: Vec<Change>) needs { marrow.Core, marrow.WorldWrite } {
+    while !steps.is_empty() {
+        let step = try { steps.pop()? } catch { std.NotFound { .. } => return }
+        step.delta = -step.delta
+        if transfer(player, step, false) != step.delta {
+            marrow.Core.log(.Error, "Feeding Trough could not reverse an interrupted transfer.")
+        }
+    }
+}
+
+priv fn toss(player: u32, dim: i32, a: Stack) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if a.count == 0u32 { return true }
+    let .Some(pose) = marrow.WorldRead.player_pose(player) else { return false }
+    let pos = pose.0
+    pos.y += 1.2f64
+    let vel = marrow.Vec3d { x: 0.0f64, y: 0.1f64, z: 0.0f64 }
+    marrow.WorldWrite.drop_item_ex(dim, pos, vel, handle(a), 40i32)
+}
+
+priv fn commit(mut s: Server, player: u32, b: Basin, old: Contents, next: Contents, drop: Stack) -> bool
+        needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let food = next.stacks[0u64]
+    let cursor = next.stacks[CURSOR]
+    if cursor.meta != 0u32 && cursor != old.stacks[CURSOR] && patch_for(cursor.meta) is .None { return false }
+    let steps = plan(old, next)
+    for i in 0u64..steps.len() {
+        let step = steps[i]
+        if step.delta < 0i64 && transfer(player, step, true) != step.delta { return false }
+    }
+
+    let changed = food != b.food
+    let reserved = b
+    if changed {
+        if food.meta != 0u32 && patch_for(food.meta) is .None { return false }
+        let .Some(r) = replace(b, food) else { return false }
+        reserved = r
+    }
+    let done = Vec.with_capacity<Change>(steps.len())
+    let ok = for i in 0u64..steps.len() {
+        let step = steps[i]
+        let moved = transfer(player, step, false)
+        if moved != 0i64 { done.push(Change { slot: step.slot, stack: step.stack, delta: moved }) }
+        if moved != step.delta { break false }
+    } else { true }
+    if ok && toss(player, b.at.dim, drop) {
+        if changed { store(mut s, reserved) }
+        return true
+    }
+    undo(player, mut done)
+    if changed {
+        if replace(reserved, b.food) is .Some(restored) { store(mut s, restored) }
+        else { marrow.Core.log(.Error, "Feeding Trough could not roll back a reserved slot.") }
+    }
+    false
+}

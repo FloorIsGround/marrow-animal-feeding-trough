@@ -1,0 +1,136 @@
+namespace animal_feeding_trough
+
+priv fn handle(item: Stack) -> marrow.StackHandle {
+    marrow.StackHandle {
+        key: resource.key_from_bits(item.hash), amount: item.count.to_i64(), aux_val: item.meta.to_u64(),
+    }
+}
+
+priv fn center(p: Spot, height: f64) -> marrow.Vec3d {
+    marrow.Vec3d { x: p.x.to_f64() + 0.5f64, y: p.y.to_f64() + height, z: p.z.to_f64() + 0.5f64 }
+}
+
+priv fn publish(p: Spot, food: Stack, expected: u64) -> marrow.PublishedSlotResult needs { marrow.WorldWrite } {
+    let all = marrow.PUBLISHED_FACE_MASK_ALL
+    let spec = marrow.published_slot_plain(0u16, food.hash, food.count,
+        marrow.MAX_PUBLISHED_SLOT_LIMIT, all, all, expected)
+    spec.meta_id = food.meta
+    spec.flags = marrow.PUBLISHED_SLOT_ALLOW_COMPONENTS
+    marrow.WorldWrite.container_publish_slot(p.dim, p.x, p.y, p.z, spec)
+}
+
+// A hopper, a menu click and an animal all serialize through the same host slot.
+// A new binding may only be created from the last drained, authoritative contents.
+priv fn replace(b: Basin, food: Stack) -> Option<Basin> needs { marrow.WorldWrite } {
+    if !food.valid() { return .None }
+    let r = publish(b.at, food, b.seq)
+    if r.status == marrow.PUBLISHED_SLOT_STALE_SEQ && r.seq == 0u64 && r.pending_deltas == 0u32 {
+        r = publish(b.at, food, 0u64)
+    }
+    if r.status != marrow.PUBLISHED_SLOT_OK { return .None }
+    let next = b
+    next.seq = r.seq
+    next.epoch = r.epoch
+    next.food = food
+    .Some(next)
+}
+
+priv fn unpublish(p: Spot) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.container_unpublish(p.dim, p.x, p.y, p.z, marrow.PUBLISHED_SLOT_ALL)
+}
+
+priv fn store(mut s: Server, b: Basin) {
+    let .Some(old) = s.farm.find(b.at) else { return }
+    if old.id != b.id { return }
+    // A comparator can change even when the hay stays at the same height.
+    if old.food != b.food { let _ = s.paint.insert(b.at) }
+    s.farm.store(b)
+}
+
+// A single occupied slot supplies one plus fourteen times its fullness,
+// rounded down. A tool can fill the slot while showing only one layer of hay.
+priv fn analog(food: Stack) -> u8 needs { marrow.WorldRead } {
+    if food.count == 0u32 { return 0u8 }
+    let .Some(item) = marrow.WorldRead.item_details_for(food.hash, food.meta) else { return 0u8 }
+    if item.max_stack == 0u32 { return 0u8 }
+    if food.count >= item.max_stack { return 15u8 }
+    (1u32 + food.count * 14u32 / item.max_stack).to_u8()
+}
+
+priv fn apply_delta(mut s: Server, d: marrow.PublishedSlotDelta) {
+    let p = Spot { dim: d.dim, x: d.x, y: d.y, z: d.z }
+    let .Some(b) = s.farm.find(p) else { return }
+    if d.slot != 0u16 || b.epoch != d.epoch || d.seq <= b.seq { return }
+    let food = if d.new_count == 0u32 { empty() }
+        else { Stack { hash: d.item_hash, meta: d.meta_id, count: d.new_count } }
+    if !food.valid() { return }
+    b.seq = d.seq
+    b.food = food
+    store(mut s, b)
+}
+
+priv fn drain(mut s: Server) needs { marrow.WorldWrite } {
+    if s.farm.rows.is_empty() { return }
+    let items = [marrow.published_slot_delta_empty(); 64]
+    // The host permits at most 8192 undrained moves per owner.
+    for page in 0u64..128u64 {
+        let n = marrow.WorldWrite.container_drain_deltas(mut items).to_u64()
+        for i in 0u64..n { apply_delta(mut s, items[i]) }
+        if n < items.len() { break }
+    }
+}
+
+priv fn spawn_food(p: Spot, food: Stack) -> bool needs { marrow.WorldWrite } {
+    if food.count == 0u32 { return true }
+    let vel = marrow.Vec3d { x: 0.0f64, y: 0.15f64, z: 0.0f64 }
+    marrow.WorldWrite.drop_item_ex(p.dim, center(p, 0.55f64), vel, handle(food), 10i32)
+}
+
+// A full command ring can reject a drop. Remember only the undelivered parts,
+// separately from the block, even if another trough is placed in this spot.
+priv fn deliver(row: SavedRow) -> SavedRow needs { marrow.WorldWrite } {
+    let left = row
+    let p = row.at
+    if spawn_food(p, row.food) { left.food = empty() }
+    if row.xp > 0i32 && marrow.WorldWrite.spawn_xp_orb(p.dim, center(p, 0.6f64), row.xp) {
+        left.xp = 0i32
+    }
+    left
+}
+
+priv fn deliver_or_retain(mut f: Farm, row: SavedRow) needs { marrow.WorldWrite } {
+    let left = deliver(row)
+    if left.food.count == 0u32 && left.xp == 0i32 { return }
+    f.spills.push(left)
+    let _ = f.dirty.insert(row.at.chunk())
+}
+
+priv fn remove_spill(mut f: Farm, index: u64) {
+    let last = f.spills.pop() ?? f.spills[index]
+    if index < f.spills.len() { f.spills[index] = last }
+}
+
+priv fn discard_saved_spills(mut f: Farm, c: ChunkKey) {
+    let i = f.spills.len()
+    while i > 0u64 {
+        i -= 1u64
+        if f.spills[i].at.chunk() == c { remove_spill(mut f, i) }
+    }
+}
+
+priv fn deliver_spills(mut s: Server) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let i = s.farm.spills.len()
+    let attempts = 0u32
+    while i > 0u64 && attempts < 32u32 {
+        i -= 1u64
+        let row = s.farm.spills[i]
+        let c = row.at.chunk()
+        if !s.seen.contains(c) || !marrow.WorldRead.is_loaded(c.dim, c.cx, c.cz) { continue }
+        attempts += 1u32
+        let left = deliver(row)
+        if left == row { continue }
+        let _ = s.farm.dirty.insert(c)
+        if left.food.count == 0u32 && left.xp == 0i32 { remove_spill(mut s.farm, i) }
+        else { s.farm.spills[i] = left }
+    }
+}

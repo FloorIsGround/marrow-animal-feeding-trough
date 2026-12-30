@@ -1,0 +1,316 @@
+namespace animal_feeding_trough
+
+priv struct Server {
+    priv farm: Farm
+    priv probed: bool
+    priv hosted_wake: bool
+    priv census: Census
+    priv viewers: Vec<Viewer>
+    priv session: u64
+    priv orbs: Vec<Watch>
+    priv seen: Set<ChunkKey>
+    priv arrivals: Set<ChunkKey>
+    priv retry_reads: Set<ChunkKey>
+    priv pending: Set<Spot>
+    priv paint: Set<Spot>
+    priv levels: [u32; 5]
+    priv cursor: u64
+    priv reset: u64
+    priv ticks: u64
+}
+
+priv fn server_new() -> Server {
+    Server {
+        farm: Farm.new(), probed: false, hosted_wake: false, census: census_new(), orbs: Vec.new<Watch>(),
+        viewers: Vec.new<Viewer>(), session: 0u64, seen: Set.new<ChunkKey>(), arrivals: Set.new<ChunkKey>(),
+        retry_reads: Set.new<ChunkKey>(), pending: Set.new<Spot>(), paint: Set.new<Spot>(), levels: [0u32; 5],
+        cursor: 0u64, reset: 0u64, ticks: 0u64,
+    }
+}
+
+priv fn get_levels(mut s: Server) -> bool needs { marrow.WorldRead } {
+    if s.levels[0u64] != 0u32 { return true }
+    let ids = [0u32; 5]
+    for i in 0u64..5u64 {
+        let .Some(id) = marrow.WorldRead.block_state_id("animal_feeding_trough:feeding_trough[level=${i}]")
+            else { return false }
+        if id == 0u32 || id == marrow.BLOCK_UNLOADED { return false }
+        ids[i] = id
+    }
+    s.levels = ids
+    true
+}
+
+priv fn ours(s: Server, state: u32) -> bool {
+    state != 0u32 && (state == s.levels[0u64] || state == s.levels[1u64]
+        || state == s.levels[2u64] || state == s.levels[3u64] || state == s.levels[4u64])
+}
+
+priv fn state_at(p: Spot) -> u32 needs { marrow.WorldRead } {
+    marrow.WorldRead.get_block(p.dim, p.x, p.y, p.z)
+}
+
+priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.WorldWrite, marrow.Save } {
+    if s.seen.contains(c) { return true }
+    if s.farm.dirty.contains(c) {
+        // A failed save keeps its drained rows in memory but cancels all work.
+        let kept = s.farm.positions(c)
+        for i in 0u64..kept.len() {
+            if s.farm.find(kept[i]) is .Some(b) {
+                s.farm.schedule(b)
+                let _ = s.pending.insert(b.at)
+            }
+        }
+    } else {
+        let .Some(entries) = read_chunk(c) else { return false }
+        for i in 0u64..entries.len() {
+            let row = entries[i]
+            if row.loose { s.farm.spills.push(row); continue }
+            let _ = s.farm.add(row.at, row.food, row.xp)
+            let _ = s.pending.insert(row.at)
+        }
+    }
+    let _ = s.seen.insert(c)
+    true
+}
+
+priv fn forget_saved_chunk(mut s: Server, c: ChunkKey) {
+    let list = s.farm.positions(c)
+    for i in 0u64..list.len() { s.farm.forget(list[i]) }
+    discard_saved_spills(mut s.farm, c)
+}
+
+priv fn save_dirty(mut s: Server) needs { marrow.Core, marrow.WorldRead, marrow.Save } {
+    if s.farm.dirty.is_empty() { return }
+    let keys = s.farm.dirty.clone()
+    let view = keys.items_view()
+    for i in 0u64..view.len() {
+        let c = view[i]
+        if !save_chunk(mut s.farm, c) {
+            marrow.Core.log(.Error, "Feeding Trough could not save a chunk. Keeping changes in memory.")
+        } else if !s.seen.contains(c) { forget_saved_chunk(mut s, c) }
+    }
+}
+
+priv fn activate(mut s: Server, p: Spot) -> bool needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let state = state_at(p)
+    if state == marrow.BLOCK_UNLOADED || !load(mut s, p.chunk()) { return false }
+    if !ours(s, state) {
+        // Never spill stale disk data into a different block. Actual removals
+        // go through the committed hook, including explosions and commands.
+        if s.farm.find(p) is .Some(_) {
+            s.farm.forget(p)
+            let _ = s.farm.dirty.insert(p.chunk())
+        }
+        return true
+    }
+    let b = match s.farm.find(p) {
+        .Some(value) => value,
+        .None => {
+            let _ = s.farm.dirty.insert(p.chunk())
+            s.farm.add(p, empty(), 0i32)
+        },
+    }
+    if b.seq == 0u64 {
+        let .Some(bound) = replace(b, b.food) else { return false }
+        store(mut s, bound)
+    }
+    let _ = s.paint.insert(p)
+    true
+}
+
+// Player placements already have a hook. The change stream also covers
+// structure placements and /setblock, without scanning every loaded block.
+priv fn changes(mut s: Server) needs { marrow.WorldRead } {
+    let status = marrow.WorldRead.block_change_status()
+    if s.reset != status.reset_epoch {
+        s.cursor = 0u64
+        s.reset = status.reset_epoch
+    }
+    if s.cursor >= status.latest_seq { return }
+    let batch = [marrow.block_change_empty(); 128]
+    for page in 0u64..8u64 {
+        let n = marrow.WorldRead.block_changes(s.cursor, mut batch).to_u64()
+        for i in 0u64..n {
+            let ev = batch[i]
+            s.cursor = ev.seq
+            if ours(s, ev.state) {
+                let p = Spot { dim: ev.dim, x: ev.x, y: ev.y, z: ev.z }
+                if s.farm.find(p) is .None { let _ = s.pending.insert(p) }
+            }
+        }
+        if n < batch.len() {
+            if s.cursor < status.latest_seq { s.cursor = status.latest_seq }
+            break
+        }
+    }
+}
+
+priv fn arrivals(mut s: Server) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    // A transient read failure must not silently strand a full trough. Retry
+    // once on a later maintenance tick, never interpreting unreadable data as
+    // an empty slot or polling a damaged frame on every tick.
+    if !s.retry_reads.is_empty() && s.ticks % 20u64 == 0u64 {
+        let work = std.mem.replace<Set<ChunkKey>>(mut s.retry_reads, Set.new<ChunkKey>())
+        let list = work.items_view()
+        for i in 0u64..list.len() {
+            let c = list[i]
+            if !load(mut s, c) {
+                marrow.Core.log(.Warn, "Feeding Trough could not read chunk storage. Leaving it untouched.")
+            }
+        }
+    }
+    if !s.arrivals.is_empty() {
+        let work = std.mem.replace<Set<ChunkKey>>(mut s.arrivals, Set.new<ChunkKey>())
+        let list = work.items_view()
+        for i in 0u64..list.len() {
+            let c = list[i]
+            if !load(mut s, c) { let _ = s.retry_reads.insert(c) }
+        }
+    }
+    if !s.pending.is_empty() {
+        let work = std.mem.replace<Set<Spot>>(mut s.pending, Set.new<Spot>())
+        let list = work.items_view()
+        for i in 0u64..list.len() {
+            let p = list[i]
+            if !activate(mut s, p) && s.seen.contains(p.chunk()) { let _ = s.pending.insert(p) }
+        }
+    }
+}
+
+priv fn paint(mut s: Server) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if s.paint.is_empty() { return }
+    let list = s.paint.items_view()
+    for i in 0u64..list.len() {
+        let p = list[i]
+        let .Some(b) = s.farm.find(p) else { continue }
+        let old = state_at(p)
+        if !ours(s, old) { continue }
+        let desired = s.levels[level(b.food.count).to_u64()]
+        if old != desired {
+            marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, desired)
+        }
+        marrow.WorldWrite.comparator_set(p.dim, p.x, p.y, p.z, analog(b.food))
+    }
+    s.paint.clear()
+}
+
+pub fn on_world_load() needs { marrow.Core } {
+    // Persistent chunk load callbacks can precede WorldLoad on a dedicated
+    // server. Keep those addresses through the reset, never the old rows.
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    let next = server_new()
+    next.arrivals = std.mem.replace<Set<ChunkKey>>(mut lease.value.arrivals, Set.new<ChunkKey>())
+    lease.value = move next
+}
+
+pub fn on_world_save() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    drain(mut lease.value)
+    save_dirty(mut lease.value)
+}
+
+pub fn on_shutdown() needs { marrow.Core } {
+    marrow.state_drop_client<Client>()
+    marrow.state_drop_server<Server>()
+}
+
+pub fn on_chunk_load() needs { marrow.Core } {
+    let ev = marrow.Core.event_context()
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    let _ = lease.value.arrivals.insert(ChunkKey { dim: ev.dim, cx: ev.cx, cz: ev.cz })
+}
+
+priv fn unload(mut s: Server, c: ChunkKey) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let _ = s.arrivals.remove(c)
+    let _ = s.retry_reads.remove(c)
+    let _ = s.seen.remove(c)
+    if !s.farm.chunks.contains(c) && s.farm.spills.is_empty() { return }
+    drain(mut s)
+    let list = s.farm.positions(c)
+    for i in 0u64..list.len() {
+        if s.farm.find(list[i]) is .Some(row) { dismiss_at(mut s, row.id) }
+    }
+    let saved = save_chunk(mut s.farm, c)
+    if saved { discard_saved_spills(mut s.farm, c) }
+    else { marrow.Core.log(.Error, "Feeding Trough retained an unsaved chunk for retry.") }
+    for i in 0u64..list.len() {
+        let p = list[i]
+        let _ = s.pending.remove(p)
+        let _ = s.paint.remove(p)
+        unpublish(p)
+        if saved { s.farm.forget(p) }
+        else if s.farm.find(p) is .Some(old) {
+            let b = old
+            set_deadline(mut s.farm, b, 0u64)
+            b.seq = 0u64
+            b.epoch = 0u64
+            s.farm.store(b)
+        }
+    }
+}
+
+pub fn on_chunk_unload() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let ev = marrow.Core.event_context()
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    unload(mut lease.value, ChunkKey { dim: ev.dim, cx: ev.cx, cz: ev.cz })
+}
+
+pub fn on_block_place() needs { marrow.Core } {
+    let ev = marrow.Core.event_context()
+    if ev.block_hash != std.hash.xxh64(BLOCK, 0u64) { return }
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    let _ = lease.value.pending.insert(Spot { dim: ev.dim, x: ev.x, y: ev.y, z: ev.z })
+}
+
+priv fn broken(mut s: Server, p: Spot) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    drain(mut s)
+    if !load(mut s, p.chunk()) { return }
+    let _ = s.pending.remove(p)
+    let _ = s.paint.remove(p)
+    let .Some(b) = s.farm.find(p) else { return }
+    dismiss_at(mut s, b.id)
+    unpublish(p)
+    s.farm.forget(p)
+    let _ = s.farm.dirty.insert(p.chunk())
+    deliver_or_retain(mut s.farm, SavedRow { at: p, food: b.food, xp: b.xp, loose: true })
+}
+
+pub fn on_block_break_committed(ev: marrow.BlockBreakCommittedEvent)
+        needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    if ev.block_hash != std.hash.xxh64(BLOCK, 0u64) { return }
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    broken(mut lease.value, Spot { dim: ev.dim, x: ev.x, y: ev.y, z: ev.z })
+}
+
+priv fn tick(mut s: Server) needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    s.ticks += 1u64
+    if !get_levels(mut s) {
+        if s.ticks == 20u64 { marrow.Core.log(.Error, "Feeding Trough level states unavailable.") }
+        return
+    }
+    drain(mut s)
+    changes(mut s)
+    arrivals(mut s)
+    let running = match marrow.WorldRead.server_tick_state() { .Some(state) => state.runs_normally, .None => false }
+    feed(mut s, running)
+    if running {
+        collect_orbs(mut s)
+        deliver_spills(mut s)
+    }
+    paint(mut s)
+    update_viewers(mut s)
+    if s.ticks % 20u64 == 0u64 { save_dirty(mut s) }
+}
+
+pub fn on_server_tick() needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    tick(mut lease.value)
+}

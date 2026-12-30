@@ -1,0 +1,129 @@
+namespace animal_feeding_trough
+
+// Track actual orbs, including stacked entities. Only a successful removal
+// transfers XP. No XP is inferred from mating or generated on a timer.
+@derive(Copy)
+priv struct Watch {
+    priv id: ai.EntityId
+    priv dim: i32
+    priv next: u64
+    priv misses: u8
+}
+
+priv fn orb_reaches(p: Spot, pos: marrow.Vec3d) -> bool {
+    let c = center(p, 0.0f64)
+    absf(pos.x - c.x) < 1.75f64 && absf(pos.z - c.z) < 1.75f64
+        && pos.y > c.y - 1.5f64 && pos.y < c.y + 2.0f64
+}
+
+priv fn players_near(p: Spot) -> bool needs { marrow.WorldRead } {
+    let ids = [ai.ENTITY_NULL; 1]
+    let infos = [marrow.entity_info_empty(); 1]
+    marrow.WorldRead.entity_query_infos(p.dim, corner(p, -4.5f64, -4.0f64),
+        corner(p, 4.5f64, 5.0f64), std.hash.xxh64("minecraft:player", 0u64), mut ids, mut infos) != 0u32
+}
+
+priv fn catcher(s: Server, dim: i32, pos: marrow.Vec3d) -> Option<Basin> needs { marrow.WorldRead } {
+    let low = ChunkKey.from_block(dim, floor_block(pos.x - 2.0f64), floor_block(pos.z - 2.0f64))
+    let high = ChunkKey.from_block(dim, floor_block(pos.x + 2.0f64), floor_block(pos.z + 2.0f64))
+    let found: Option<Basin> = .None
+    let best = 100.0f64
+    for cx in low.cx..high.cx + 1i32 {
+        for cz in low.cz..high.cz + 1i32 {
+            let c = ChunkKey { dim, cx, cz }
+            if !s.seen.contains(c) { continue }
+            let list = s.farm.positions(c)
+            for i in 0u64..list.len() {
+                let p = list[i]
+                if !orb_reaches(p, pos) { continue }
+                let d = center(p, 0.5f64)
+                let dx = d.x - pos.x
+                let dy = d.y - pos.y
+                let dz = d.z - pos.z
+                let dist = dx * dx + dy * dy + dz * dz
+                if dist >= best || !ours(s, state_at(p)) || players_near(p) { continue }
+                found = s.farm.find(p)
+                best = dist
+            }
+        }
+    }
+    found
+}
+
+priv fn room_for(xp: i32, value: i32, count: i32) -> bool {
+    value > 0i32 && count > 0i32 && xp >= 0i32
+        && value.to_i64() * count.to_i64() + xp.to_i64() <= 2_147_483_647i64
+}
+
+priv fn collect(mut s: Server, watch: Watch, pos: marrow.Vec3d) -> bool
+        needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(b) = catcher(s, watch.dim, pos) else { return false }
+    let .Some(orb) = marrow.WorldRead.xp_orb_get(watch.id) else { return true }
+    if !room_for(b.xp, orb.value, orb.count) { return false }
+    if !marrow.WorldWrite.entity_despawn(watch.id) { return false }
+    b.xp += orb.value * orb.count
+    store(mut s, b)
+    marrow.Core.note_sim_activity()
+    true
+}
+
+priv fn nearby_trough(f: Farm, dim: i32, pos: marrow.Vec3d) -> bool {
+    if f.rows.is_empty() { return false }
+    let c = ChunkKey.from_block(dim, floor_block(pos.x), floor_block(pos.z))
+    for cx in c.cx - 1i32..c.cx + 2i32 {
+        for cz in c.cz - 1i32..c.cz + 2i32 {
+            if f.chunks.contains(ChunkKey { dim, cx, cz }) { return true }
+        }
+    }
+    false
+}
+
+priv fn collect_orbs(mut s: Server) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let i = s.orbs.len()
+    while i != 0u64 {
+        i -= 1u64
+        let watch = s.orbs[i]
+        if watch.next > s.farm.clock { continue }
+        if marrow.WorldRead.entity_get(watch.id) is .Some(info) {
+            if info.dim == watch.dim && info.type_hash == std.hash.xxh64("minecraft:experience_orb", 0u64)
+                && nearby_trough(s.farm, info.dim, info.pos) && !collect(mut s, watch, info.pos) {
+                s.orbs[i].next = s.farm.clock + 5u64
+                continue
+            }
+        } else if watch.misses < 2u8 {
+            s.orbs[i].misses += 1u8
+            continue
+        }
+        let last = s.orbs.pop() ?? watch
+        if i < s.orbs.len() { s.orbs[i] = last }
+    }
+}
+
+pub fn on_xp_orb() needs { marrow.Core, marrow.WorldRead } {
+    let .Some(ev) = marrow.WorldRead.xp_orb_event() else { return }
+    if ev.kind != marrow.XP_ORB_EV_TRACK_START || (ev.flags & marrow.XP_ORB_FLAG_HAS_ENTITY_DATA) != 0u32 {
+        return
+    }
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    if lease.value.orbs.len() >= 256u64 { return }
+    // Tracking can start before this tick's placement or chunk callbacks have
+    // bound the slot. Keep those events only until the first loaded check.
+    if !nearby_trough(lease.value.farm, ev.dim, ev.pos)
+        && lease.value.arrivals.is_empty() && lease.value.pending.is_empty() {
+        let stream = marrow.WorldRead.block_change_status()
+        if stream.reset_epoch == lease.value.reset && stream.latest_seq <= lease.value.cursor { return }
+    }
+    lease.value.orbs.push(Watch { id: ev.orb_id, dim: ev.dim, next: 0u64, misses: 0u8 })
+}
+
+priv fn claim_xp(mut s: Server, player: u32, p: Spot) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(b) = s.farm.find(p) else { return }
+    if b.xp <= 0i32 { return }
+    let xp = marrow.WorldRead.player_xp(player)
+    if !room_for(xp.2, b.xp, 1i32) { return }
+    if marrow.WorldWrite.player_add_xp_ex(player, b.xp, marrow.XP_FLAG_NONE) > 0i32 {
+        b.xp = 0i32
+        store(mut s, b)
+    }
+}

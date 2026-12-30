@@ -1,0 +1,17 @@
+Mod {
+    id: "animal-feeding-trough"
+    name: "Animal Feeding Trough (Unofficial)"
+    version: "0.1.0"
+    description: "Animals walk to a wooden trough, eat suitable food and breed. Unofficial Marrow port of Slexom's Animal Feeding Trough."
+    authors: ["FloorIsGround"]
+    license: "MIT"
+    sdk: "^0.3.25"
+    side: .Both
+    mc: ["26.4.1"]
+    namespaces: ["animal_feeding_trough"]
+    caps: [.Assets, .WorldRead, .WorldWrite, .Save, .Net, .Hud, .Input]
+    hooks: [.Init, .Shutdown, .WorldLoad, .WorldSave, .ChunkLoad, .ChunkUnload,
+            .BlockPlace, .BlockBreakCommitted, .ServerTick, .XpOrb,
+            .BlockInteract, .NetC2s, .PlayerLeave, .NetS2c, .ClientTick, .Hud2d]
+    deps: []
+}

@@ -1,0 +1,98 @@
+namespace animal_feeding_trough
+
+// This projection is visual only. Gesture detection and server transfers
+// always see the unmodified contents of the last authoritative frame.
+priv struct Projection {
+    priv counts: [u32; 37]
+    priv capped: [bool; 37]
+    priv left: u32
+}
+
+priv fn projected(items: Contents, slots: [u32], right: bool, limit: u32) -> Option<Projection> {
+    let held = items.stacks[CURSOR]
+    if held.count < 2u32 || limit == 0u32 || limit > 99u32 || slots.len() > 37u64 { return .None }
+    let seen = [false; 37]
+    let n = 0u32
+    for i in 0u64..slots.len() {
+        let j = slots[i].to_u64()
+        if j >= 37u64 || seen[j] { return .None }
+        let target = items.stacks[j]
+        if target.count != 0u32 && (target.hash != held.hash || target.meta != held.meta) { continue }
+        if target.count >= limit { continue }
+        seen[j] = true
+        n += 1u32
+    }
+    if n < 2u32 || (!right && n > held.count) { return .None }
+    let share = if right { 1u32 } else { held.count / n }
+    let result = Projection { counts: [0u32; 37], capped: [false; 37], left: held.count }
+    for i in 0u64..slots.len() {
+        let j = slots[i].to_u64()
+        if !seen[j] || result.left == 0u32 { continue }
+        let old = items.stacks[j].count
+        result.capped[j] = share > limit - old
+        let add = if result.capped[j] { limit - old } else { share }
+        result.counts[j] = old + add
+        result.left -= add
+    }
+    .Some(move result)
+}
+
+priv fn preview_rect(i: u64, x: f32, y: f32) -> marrow.Rect {
+    if i == 0u64 { return marrow.rect(x + 79.0f32, y + 25.0f32, 18.0f32, 18.0f32) }
+    let col = (i - 1u64) % 9u64
+    let row = (i - 1u64) / 9u64
+    let top = if row == 3u64 { 141.0f32 } else { 83.0f32 + 18.0f32 * row.to_f32() }
+    marrow.rect(x + 7.0f32 + 18.0f32 * col.to_f32(), y + top, 18.0f32, 18.0f32)
+}
+
+priv fn show_preview(projection: Projection, held: Stack, x: f32, y: f32) needs { marrow.WorldRead, marrow.Ui } {
+    for i in 0u64..37u64 {
+        if projection.counts[i] == 0u32 { continue }
+        let r = preview_rect(i, x, y)
+        let visible = Stack { hash: held.hash, meta: held.meta, count: if projection.capped[i] { 1u32 } else { projection.counts[i] } }
+        // The previous count shadow extends onto the bevel.
+        marrow.Ui.nine_slice(theme.SPR_SLOT_LIGHT, r, 1.0f32, false, 0xFFFFFFFFu32)
+        kit_vanilla.mc_slot_overlay_sdk(r, 0xFFFFFF80u32)
+        marrow.Ui.item("trough.preview.${i}", icon(visible), marrow.rect(r.x + 1.0f32, r.y + 1.0f32, 16.0f32, 16.0f32))
+        if projection.capped[i] {
+            // The reference turns the count yellow only when the share exceeds
+            // capacity. Landing exactly at the stack limit keeps white digits.
+            let label = "${projection.counts[i]}"
+            let width = marrow.Ui.measure_text(label, 0u8, 1.0f32, 0u8)
+            kit_vanilla.mc_label_styled_sdk("trough.cap.${i}", label, r.x + 18.0f32 - width,
+                r.y + 10.0f32, 1.0f32, 0xFCFC54FFu32, true)
+        }
+        if marrow.Ui.hit_test(r) { kit_vanilla.mc_slot_overlay_sdk(r, 0xFFFFFF80u32) }
+    }
+}
+
+priv fn preview(mut c: Client, buttons: u32, pressed: u32) needs { marrow.WorldRead, marrow.Ui } {
+    if c.waiting { return }
+    c.preview = .None
+    let held = c.frame.items.stacks[CURSOR]
+    if held.count < 2u32 || (buttons != 1u32 && buttons != 2u32) {
+        c.drag_button = 0u32
+        return
+    }
+    if pressed != 0u32 {
+        c.drag_button = buttons
+        return
+    }
+    if c.drag_button != buttons { return }
+    let slots = [0u32; 37]
+    let n = marrow.Ui.drag_slots(mut slots).to_u64()
+    if n < 2u64 || n > slots.len() { return }
+    let .Some(info) = marrow.WorldRead.item_details_for(held.hash, held.meta) else { return }
+    c.preview = projected(c.frame.items, slots[0u64..n], buttons == 2u32, info.max_stack)
+}
+
+priv fn darken() needs { marrow.Ui } {
+    let (w, h) = marrow.Ui.viewport()
+    marrow.Ui.push_layer(.Bg)
+    marrow.Ui.surface(marrow.rect(0.0f32, 0.0f32, w, h), marrow.SurfaceStyle {
+        mode: marrow.SURF_SOLID_RECT, rgba0: 0x101010C0u32, rgba1: 0x101010D0u32,
+        radius_px: 0u8, border_half_px: 0u8, uv: (0u16, 0u16, 0u16, 0u16),
+        aux: (0u8, 0u8, 0u8, 0u8), flags: 0u8,
+    })
+    marrow.Ui.pop_layer()
+}

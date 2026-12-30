@@ -1,0 +1,201 @@
+namespace animal_feeding_trough
+
+priv struct Viewer {
+    priv player: u32
+    priv target: u64
+    priv generation: u32
+    priv frame: Frame
+    priv last_seen: u64
+}
+
+priv fn find_viewer(s: Server, player: u32) -> Option<u64> {
+    for i in 0u64..s.viewers.len() {
+        if s.viewers[i].player == player { return .Some(i) }
+    }
+    .None
+}
+
+priv fn in_reach(player: u32, p: Spot) -> bool needs { marrow.WorldRead } {
+    if player == 0u32 || marrow.WorldRead.player_dim(player) != p.dim { return false }
+    let .Some(pose) = marrow.WorldRead.player_pose(player) else { return false }
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return false }
+    if v.health <= 0.0f32 || v.game_mode > marrow.GAME_MODE_ADVENTURE { return false }
+    let c = center(p, 0.5f64)
+    let x = pose.0.x - c.x
+    let y = pose.0.y - c.y
+    let z = pose.0.z - c.z
+    x * x + y * y + z * z <= 64.0f64 && marrow.WorldRead.player_may_interact(player, p.dim, p.x, p.y, p.z)
+}
+
+priv fn sync(v: Viewer) -> bool needs { marrow.Net, marrow.WorldRead } {
+    let bytes = view_bytes(v.frame)
+    marrow.Net.send_player(v.player, display_channel(), bytes.view_of())
+}
+
+// The host paints physical slot 41 after all widgets. Keep the cursor in this
+// server session so drag previews can show the actual remainder, and persist
+// its contents until successfully placed, dropped, or returned.
+priv fn held_by(f: Farm, session: u64) -> Stack {
+    let row = try { f.held.get(session)? } catch { std.NotFound { .. } => return empty() }
+    row.food
+}
+
+priv fn hold(mut f: Farm, session: u64, p: Spot, a: Stack) {
+    if held_by(f, session) == a { return }
+    let _ = f.dirty.insert(p.chunk())
+    if a.count == 0u32 { let _ = f.held.remove(session) }
+    else { let _ = f.held.insert(session, SavedRow { at: p, food: a, xp: 0i32, loose: true }) }
+}
+
+priv fn refund(mut f: Farm, v: Viewer) needs { marrow.WorldWrite } {
+    let .Some(row) = f.held.remove(v.frame.session) else { return }
+    let _ = f.dirty.insert(row.at.chunk())
+    let a = row.food
+    if !marrow.WorldWrite.player_give(v.player, a.hash, a.meta, a.count) {
+        deliver_or_retain(mut f, row)
+    }
+}
+
+priv fn contents_of(f: Farm, v: Viewer, food: Stack) -> Option<Contents> needs { marrow.WorldRead } {
+    let .Some(now) = capture(v.player, food) else { return .None }
+    now.stacks[CURSOR] = held_by(f, v.frame.session)
+    .Some(now)
+}
+
+priv fn owned_menu(player: u32) -> Option<marrow.PlayerOpenMenu> needs { marrow.WorldRead } {
+    let .Some(m) = marrow.WorldRead.player_open_menu(player) else { return .None }
+    if m.is_vanilla_container || !m.has_pos || m.screen_id != SCREEN || m.session_gen == 0u32
+        || m.owner_mod_hash != std.hash.xxh64("animal-feeding-trough", 0u64) { return .None }
+    .Some(m)
+}
+
+priv fn dismiss(mut s: Server, i: u64, close: bool)
+        needs { marrow.WorldRead, marrow.WorldWrite } {
+    let v = s.viewers[i]
+    let last = s.viewers.pop() ?? v
+    if i < s.viewers.len() { s.viewers[i] = last }
+    refund(mut s.farm, v)
+    if close && owned_menu(v.player) is .Some(menu) && menu.session_gen == v.generation {
+        let _ = marrow.WorldWrite.close_screen(v.player)
+    }
+}
+
+priv fn dismiss_at(mut s: Server, id: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let i = s.viewers.len()
+    while i > 0u64 {
+        i -= 1u64
+        if s.viewers[i].target == id { dismiss(mut s, i, true) }
+    }
+}
+
+priv fn open(mut s: Server, player: u32, p: Spot)
+        needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    if find_viewer(s, player) is .Some(index) { dismiss(mut s, index, true) }
+    let .Some(b) = s.farm.find(p) else { return }
+    let .Some(items) = capture(player, b.food) else { return }
+    s.session += 1u64
+    let frame = Frame { session: s.session, rev: 1u64, items }
+    let viewer = Viewer { player, target: b.id, generation: 0u32, frame, last_seen: s.ticks }
+    if sync(viewer) && marrow.WorldWrite.open_screen(player, SCREEN, p.dim, p.x, p.y, p.z) {
+        let .Some(menu) = owned_menu(player) else { return }
+        viewer.generation = menu.session_gen
+        s.viewers.push(viewer)
+    }
+}
+
+pub fn on_block_interact() needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let ev = marrow.Core.event_context()
+    if ev.block_hash != std.hash.xxh64(BLOCK, 0u64) || ev.hand != 0u8 { return }
+    let sneaking = (ev.flags & 1u32) != 0u32
+    if sneaking && ev.item_hash != 0u64 && ev.item_hash != std.hash.xxh64("minecraft:air", 0u64) { return }
+    let p = Spot { dim: ev.dim, x: ev.x, y: ev.y, z: ev.z }
+    if !in_reach(ev.player_id, p) { return }
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    drain(mut lease.value)
+    if !get_levels(mut lease.value) || !ours(lease.value, state_at(p)) || !activate(mut lease.value, p) { return }
+    marrow.Core.cancel_event()
+    if sneaking { claim_xp(mut lease.value, ev.player_id, p) }
+    else { open(mut lease.value, ev.player_id, p) }
+}
+
+pub fn on_player_leave() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let ev = marrow.Core.event_context()
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    if find_viewer(lease.value, ev.player_id) is .Some(index) { dismiss(mut lease.value, index, false) }
+}
+
+priv fn current(s: Server, v: Viewer) -> Option<Basin> needs { marrow.WorldRead } {
+    let .Some(b) = s.farm.resolve(v.target) else { return .None }
+    let p = b.at
+    let .Some(menu) = owned_menu(v.player) else { return .None }
+    if menu.session_gen != v.generation || menu.dim != p.dim || menu.x != p.x || menu.y != p.y || menu.z != p.z
+        || !s.seen.contains(p.chunk()) || !ours(s, state_at(p)) || !in_reach(v.player, p) { return .None }
+    .Some(b)
+}
+
+priv fn update_viewers(mut s: Server) needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    let i = s.viewers.len()
+    while i > 0u64 {
+        i -= 1u64
+        let v = s.viewers[i]
+        if s.ticks > v.last_seen + 200u64 { dismiss(mut s, i, true); continue }
+        let .Some(b) = s.farm.resolve(v.target) else { dismiss(mut s, i, true); continue }
+        let changed = v.frame.items.stacks[0u64] != b.food
+        if !changed && s.ticks % 5u64 != 0u64 { continue }
+        if current(s, v) is .None { dismiss(mut s, i, true); continue }
+        let .Some(now) = contents_of(s.farm, v, b.food) else { dismiss(mut s, i, true); continue }
+        if now != v.frame.items {
+            s.viewers[i].frame.items = now
+            s.viewers[i].frame.rev += 1u64
+            let _ = sync(s.viewers[i])
+        }
+    }
+}
+
+priv fn process(mut s: Server, player: u32, g: Gesture)
+        needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(i) = find_viewer(s, player) else { return }
+    let v = s.viewers[i]
+    if v.frame.session != g.session { return }
+    if g.kind == CLOSE { dismiss(mut s, i, false); return }
+    let .Some(b) = current(s, v) else { dismiss(mut s, i, true); return }
+    s.viewers[i].last_seen = s.ticks
+    if g.rev != v.frame.rev || g.kind == KEEP { let _ = sync(v); return }
+    let .Some(old) = contents_of(s.farm, v, b.food) else { dismiss(mut s, i, true); return }
+    // Acknowledging a rejected click also consumes its revision. A retransmit
+    // cannot become valid later after the slot or a player inventory changes.
+    let fresh = old == v.frame.items
+    s.viewers[i].frame.rev += 1u64
+    if fresh {
+        let m = session_for(player, b.at)
+        let .Some(stats) = marrow.WorldRead.player_vitals(player) else { dismiss(mut s, i, true); return }
+        if fill_session(mut m, old) && apply_gesture(mut m, g, stats.game_mode == marrow.GAME_MODE_CREATIVE)
+            && m.dropped_items.len() <= 1u64 {
+            let next = extract(m)
+            let drop = if m.dropped_items.is_empty() { empty() } else { from_slot(m.dropped_items[0u64]) }
+            if commit(mut s, player, b, old, next, drop) {
+                hold(mut s.farm, v.frame.session, b.at, next.stacks[CURSOR])
+                s.viewers[i].frame.items = next
+                let _ = sync(s.viewers[i])
+                return
+            }
+        }
+    }
+    s.viewers[i].frame.items = old
+    let _ = sync(s.viewers[i])
+}
+
+pub fn on_net_c2s() needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
+    defer marrow.state_release<Server>(move lease)
+    let bytes = [0u8; 59]
+    for n in 0u64..64u64 {
+        let .Some(packet) = marrow.Net.recv(input_channel(), mut bytes) else { break }
+        if packet.0 == 0u32 || packet.1 != 59u32 { continue }
+        let .Some(g) = decode_gesture(bytes) else { continue }
+        drain(mut lease.value)
+        process(mut lease.value, packet.0, g)
+    }
+}

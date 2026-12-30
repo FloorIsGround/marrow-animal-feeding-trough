@@ -1,0 +1,150 @@
+namespace animal_feeding_trough
+
+priv struct Census {
+    priv ids: Vec<ai.EntityId>
+    priv infos: Vec<marrow.EntityInfo>
+    priv grow: u64
+    priv paths: u32
+}
+
+priv fn census_new() -> Census {
+    Census { ids: Vec.new<ai.EntityId>(), infos: Vec.new<marrow.EntityInfo>(), grow: 64u64, paths: 0u32 }
+}
+
+priv fn corner(p: Spot, xz: f64, y: f64) -> marrow.Vec3d {
+    marrow.Vec3d {
+        x: p.x.to_f64() + 0.5f64 + xz, y: p.y.to_f64() + y, z: p.z.to_f64() + 0.5f64 + xz,
+    }
+}
+
+priv fn bounded_count(total: u32, ids: u64, infos: u64) -> u64 {
+    let n = total.to_u64()
+    if n > 4096u64 { n = 4096u64 }
+    if n > ids { n = ids }
+    if n > infos { n = infos }
+    n
+}
+
+priv fn nearby(mut w: Census, p: Spot) -> u64 needs { marrow.WorldRead } {
+    if w.grow > w.ids.len() {
+        w.ids = Vec.filled<ai.EntityId>(w.grow, ai.ENTITY_NULL)
+        w.infos = Vec.filled<marrow.EntityInfo>(w.grow, marrow.entity_info_empty())
+    }
+    let n = w.ids.len()
+    let total = marrow.WorldRead.entity_query_infos(p.dim, corner(p, -8.0f64, -4.0f64),
+        corner(p, 8.0f64, 4.0f64), 0u64, mut w.ids.items.slice_mut(0u64, n),
+        mut w.infos.items.slice_mut(0u64, n))
+    // The API reports all matches. Never read unwritten rows or re-query for
+    // missed time. Enlarge the shared buffer for the next scheduled scan.
+    if total.to_u64() > n && n < 4096u64 {
+        w.grow = bounded_count(total, 4096u64, 4096u64)
+    }
+    bounded_count(total, n, w.infos.len())
+}
+
+priv fn floor_block(x: f64) -> i32 {
+    let part = x.to_i32()
+    if x < part.to_f64() { part - 1i32 } else { part }
+}
+
+priv fn within_pen(b: Basin, pos: marrow.Vec3d) -> bool {
+    let c = center(b.at, 0.0f64)
+    let x = pos.x - c.x
+    let z = pos.z - c.z
+    x * x + z * z <= 64.0f64 && absf(pos.y - c.y) <= 4.0f64
+}
+
+priv fn can_reach(p: Spot, pos: marrow.Vec3d) -> bool needs { marrow.WorldRead } {
+    let c = center(p, 0.0f64)
+    if !near_mouth(pos.x - c.x, pos.y - c.y, pos.z - c.z) { return false }
+    let start = marrow.Vec3d { x: pos.x, y: pos.y + 0.45f64, z: pos.z }
+    let dir = marrow.Vec3d { x: c.x - pos.x, y: c.y + 0.30f64 - start.y, z: c.z - pos.z }
+    let hit = marrow.WorldRead.raycast_shapes(p.dim, start, dir, 1.8f32, marrow.RAYCAST_COLLISION)
+    match hit {
+        .Some(h) => h.x == p.x && h.y == p.y && h.z == p.z,
+        .None => dir.x == 0.0f64 && dir.y == 0.0f64 && dir.z == 0.0f64,
+    }
+}
+
+priv fn approaching(s: Server, b: Basin, id: ai.EntityId) -> bool needs { marrow.WorldRead } {
+    let nodes: [marrow.Vec3i; 0] = []
+    let .Some(nav) = marrow.WorldRead.entity_navigation(id, mut nodes) else { return false }
+    if !nav.following || !nav.has_target { return false }
+    for i in 0i32..2i32 {
+        let p = Spot { dim: b.at.dim, x: nav.target_x, y: nav.target_y - i, z: nav.target_z }
+        if s.farm.find(p) is .Some(target) {
+            if target.food.hash == b.food.hash && target.food.meta == b.food.meta { return true }
+        }
+    }
+    false
+}
+
+priv fn eat(mut s: Server, b: Basin, id: ai.EntityId) -> bool
+        needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if !marrow.WorldRead.animal_can_breed_with(id, b.food.hash, b.food.meta) { return false }
+    let .Some(reserved) = replace(b, b.food.shrink()) else { return false }
+    if !marrow.WorldWrite.animal_set_in_love(id, 0u32, 0i32) {
+        if replace(reserved, b.food) is .Some(restored) { store(mut s, restored) }
+        else {
+            store(mut s, reserved)
+            let one = Stack { hash: b.food.hash, meta: b.food.meta, count: 1u32 }
+            deliver_or_retain(mut s.farm, SavedRow { at: b.at, food: one, xp: 0i32, loose: true })
+        }
+        return false
+    }
+    store(mut s, reserved)
+    marrow.Core.note_sim_activity()
+    let _ = marrow.WorldWrite.entity_look_at(id, center(b.at, 0.45f64))
+    true
+}
+
+priv fn scan(mut s: Server, row: Basin) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let p = row.at
+    if row.seq == 0u64 || !s.seen.contains(p.chunk()) || !ours(s, state_at(p)) { return }
+    let n = nearby(mut s.census, p)
+    let visited = 0u64
+    let checked = 0u32
+    let invited = 0u32
+    for j in 0u64..n {
+        if visited == 64u64 || checked == 16u32 { break }
+        let index = (row.turn.to_u64() + j) % n
+        visited += 1u64
+        let info = s.census.infos[index]
+        if info.dim != p.dim || (info.flags & marrow.ENTITY_FLAG_MOB) == 0u32
+            || (info.flags & (marrow.ENTITY_FLAG_BABY | marrow.ENTITY_FLAG_DEAD)) != 0u32
+            || !within_pen(row, info.pos) { continue }
+
+        let .Some(b) = s.farm.find(p) else { return }
+        if b.food.count == 0u32 { break }
+        let id = s.census.ids[index]
+        checked += 1u32
+        if !marrow.WorldRead.animal_can_breed_with(id, b.food.hash, b.food.meta) { continue }
+        let .Some(now) = marrow.WorldRead.entity_details(id) else { continue }
+        if now.age != 0i32 || (now.flags & (marrow.ED_FLAG_NO_AI | marrow.ED_FLAG_SITTING
+            | marrow.ED_FLAG_IN_LOVE | marrow.ED_FLAG_IS_PASSENGER)) != 0u32 || !within_pen(b, now.pos) { continue }
+        let c = ChunkKey.from_block(p.dim, floor_block(now.pos.x), floor_block(now.pos.z))
+        if !marrow.WorldRead.is_loaded(c.dim, c.cx, c.cz) { continue }
+        if can_reach(p, now.pos) {
+            if eat(mut s, b, id) { break }
+        } else if s.census.paths > 0u32 && invited < 2u32 && !approaching(s, b, id) {
+            s.census.paths -= 1u32
+            invited += 1u32
+            let _ = marrow.WorldWrite.entity_move_to(id, center(p, 0.55f64), 1.0f32)
+        }
+    }
+    let .Some(after) = s.farm.find(p) else { return }
+    if n != 0u64 {
+        after.turn = ((row.turn.to_u64() + visited + (if visited == n { 1u64 } else { 0u64 })) % n).to_u32()
+        s.farm.store(after)
+    }
+}
+
+priv fn feed(mut s: Server, running: bool) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let n = advances(mut s, running)
+    s.census.paths = marrow.ENTITY_NAV_MAX_PATHS_PER_TICK
+    for i in 0u64..n {
+        let id = s.farm.due[i]
+        let .Some(b) = s.farm.resolve(id) else { continue }
+        scan(mut s, b)
+    }
+}

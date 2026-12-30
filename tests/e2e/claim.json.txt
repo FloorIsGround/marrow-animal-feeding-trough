@@ -1,0 +1,197 @@
+{
+  "id": "trough_claim",
+  "mc_versions": [
+    "26.4.1"
+  ],
+  "timeout_ms": 120000,
+  "strict_input": true,
+  "strict_logs": true,
+  "allow_log_patterns": [
+    "Failed to fetch user properties",
+    "Failed to fetch Realms feature flags",
+    "MinecraftClientHttpException"
+  ],
+  "world": {
+    "name": "trough_claim",
+    "preset": "superflat",
+    "mode": "creative",
+    "cheats": true,
+    "time": "noon",
+    "weather": "clear",
+    "difficulty": "peaceful"
+  },
+  "steps": [
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 -0.5 0 24"
+    },
+    {
+      "type": "cmd",
+      "text": "/fill -5 -61 -10 5 -61 8 minecraft:oak_planks"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 0 -60 3 animal_feeding_trough:feeding_trough"
+    },
+    {
+      "type": "cmd",
+      "text": "/gamemode survival @p"
+    },
+    {
+      "type": "wait",
+      "ticks": 24
+    },
+    {
+      "type": "cmd",
+      "text": "/summon minecraft:experience_orb 0.5 -59.3 3.5 {Value:3s,NoGravity:1b,Motion:[0.0d,0.0d,0.0d]}"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "cmd",
+      "text": "/execute positioned 0.5 -59.3 3.5 if entity @e[type=experience_orb,distance=..2] run say AFT_NEAR"
+    },
+    {
+      "type": "cmd",
+      "text": "/kill @e[type=experience_orb]"
+    },
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 -8.5 0 24"
+    },
+    {
+      "type": "wait",
+      "ticks": 15
+    },
+    {
+      "type": "cmd",
+      "text": "/summon minecraft:experience_orb 0.5 -59.3 3.5 {Value:7s,Count:3,NoGravity:1b,Motion:[0.0d,0.0d,0.0d]}"
+    },
+    {
+      "type": "wait",
+      "ticks": 24
+    },
+    {
+      "type": "cmd",
+      "text": "/execute positioned 0 -60 3 unless entity @e[type=experience_orb,distance=..15] run say AFT_BANK"
+    },
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 0.5 0 24"
+    },
+    {
+      "type": "wait",
+      "ticks": 13
+    },
+    {
+      "type": "screenshot",
+      "save": "02_panel.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if entity @p[nbt={XpTotal:0}] run say AFT_BEFORE"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p hotbar.0 with minecraft:beef"
+    },
+    {
+      "type": "wait",
+      "ticks": 8
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": true
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if entity @p[nbt={XpTotal:0}] run say AFT_RETAIN"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p hotbar.0 with minecraft:air"
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": true
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 15
+    },
+    {
+      "type": "screenshot",
+      "save": "after.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if entity @p[nbt={XpTotal:21}] run say AFT_AWARDED"
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": true
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 10
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if entity @p[nbt={XpTotal:21}] run say AFT_ONLY_ONCE"
+    }
+  ],
+  "assertions": [
+    {
+      "type": "ring_counters",
+      "dropped_commands": 0
+    },
+    {
+      "type": "logs_absent",
+      "patterns": [
+        "TRAP_",
+        "CMD_EXEC_FAIL",
+        "Feeding Trough could not",
+        "Invalid resource"
+      ]
+    }
+  ]
+}

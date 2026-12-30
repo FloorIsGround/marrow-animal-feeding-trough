@@ -1,0 +1,247 @@
+{
+  "id": "trough_journey",
+  "mc_versions": [
+    "26.4.1"
+  ],
+  "timeout_ms": 120000,
+  "strict_input": true,
+  "strict_logs": true,
+  "allow_log_patterns": [
+    "Failed to fetch user properties",
+    "Failed to fetch Realms feature flags",
+    "MinecraftClientHttpException"
+  ],
+  "world": {
+    "name": "trough_journey",
+    "preset": "superflat",
+    "mode": "creative",
+    "cheats": true,
+    "time": "noon",
+    "weather": "clear",
+    "difficulty": "peaceful"
+  },
+  "steps": [
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 0.5 0 24"
+    },
+    {
+      "type": "cmd",
+      "text": "/fill -9 -61 -7 10 -61 12 minecraft:oak_planks"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 0 -60 3 animal_feeding_trough:feeding_trough"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.0 with minecraft:wheat 16"
+    },
+    {
+      "type": "cmd",
+      "text": "/scoreboard objectives add aft dummy"
+    },
+    {
+      "type": "cmd",
+      "text": "/gamemode survival @p"
+    },
+    {
+      "type": "wait",
+      "ticks": 25
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 15
+    },
+    {
+      "type": "screenshot",
+      "save": "02_panel.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.0",
+      "button": "left",
+      "mods": [
+        "shift"
+      ],
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 9
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "escape",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if block 0 -60 3 animal_feeding_trough:feeding_trough[level=2] unless items entity @p inventory.0 wheat run say AFT_SUPPLIED"
+    },
+    {
+      "type": "cmd",
+      "text": "/gamemode spectator @p"
+    },
+    {
+      "type": "cmd",
+      "text": "/tp @p 3.5 -58.5 -2.5 0 24"
+    },
+    {
+      "type": "wait",
+      "ticks": 15
+    },
+    {
+      "type": "cmd",
+      "text": "/tick freeze"
+    },
+    {
+      "type": "cmd",
+      "text": "/summon cow 6.5 -60 3.5 {Tags:[\"walker\"],PersistenceRequired:1b}"
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "cmd",
+      "text": "/execute positioned 6.5 -60 3.5 if entity @e[tag=walker,distance=..0.01,nbt={InLove:0}] run say AFT_HELD_STILL"
+    },
+    {
+      "type": "screenshot",
+      "save": "start.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/tick step 20"
+    },
+    {
+      "type": "wait",
+      "ticks": 33
+    },
+    {
+      "type": "cmd",
+      "text": "/data get entity @e[tag=walker,limit=1] Pos"
+    },
+    {
+      "type": "cmd",
+      "text": "/execute positioned 0.5 -60 3.5 if entity @e[tag=walker,distance=1.26..5.95,nbt={InLove:0}] if block 0 -60 3 animal_feeding_trough:feeding_trough[level=2] run say AFT_APPROACHING"
+    },
+    {
+      "type": "screenshot",
+      "save": "approach.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/tick step 70"
+    },
+    {
+      "type": "wait",
+      "ticks": 44
+    },
+    {
+      "type": "wait",
+      "ticks": 44
+    },
+    {
+      "type": "cmd",
+      "text": "/execute store result score love aft run data get entity @e[tag=walker,limit=1] InLove"
+    },
+    {
+      "type": "cmd",
+      "text": "/data get entity @e[tag=walker,limit=1] Pos"
+    },
+    {
+      "type": "cmd",
+      "text": "/execute positioned 0.5 -60 3.5 if entity @e[tag=walker,distance=..3] if score love aft matches 1..600 if block 0 -60 3 animal_feeding_trough:feeding_trough[level=1] run say AFT_IN_LOVE"
+    },
+    {
+      "type": "screenshot",
+      "save": "arrived.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -58.75 -0.5 0 24"
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "screenshot",
+      "save": "meal.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 0 -61 3 hopper[facing=down]"
+    },
+    {
+      "type": "cmd",
+      "text": "/tick step 160"
+    },
+    {
+      "type": "wait",
+      "ticks": 60
+    },
+    {
+      "type": "wait",
+      "ticks": 60
+    },
+    {
+      "type": "wait",
+      "ticks": 60
+    },
+    {
+      "type": "cmd",
+      "text": "/tick unfreeze"
+    },
+    {
+      "type": "wait",
+      "ticks": 8
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if block 0 -60 3 animal_feeding_trough:feeding_trough[level=0] if data block 0 -61 3 Items[{id:\"minecraft:wheat\",count:15}] run say AFT_MEAL_PAID"
+    }
+  ],
+  "assertions": [
+    {
+      "type": "ring_counters",
+      "dropped_commands": 0
+    },
+    {
+      "type": "logs_absent",
+      "patterns": [
+        "TRAP_",
+        "CMD_EXEC_FAIL",
+        "Feeding Trough could not",
+        "Invalid resource"
+      ]
+    }
+  ]
+}

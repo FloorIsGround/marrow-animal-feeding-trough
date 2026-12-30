@@ -1,0 +1,175 @@
+namespace animal_feeding_trough
+
+priv struct Client {
+    priv frame: Frame
+    priv opened: bool
+    priv waiting: bool
+    priv ticks: u64
+    priv buttons: u32
+    priv drag_button: u32
+    priv preview: Option<Projection>
+}
+
+priv fn client_new() -> Client {
+    Client { frame: Frame { session: 0u64, rev: 0u64, items: blank() },
+        opened: false, waiting: false, ticks: 0u64, buttons: 0u32, drag_button: 0u32, preview: .None }
+}
+
+priv fn send(g: Gesture) -> bool needs { marrow.Net } {
+    let bytes = encode_gesture(g)
+    marrow.Net.send_server(input_channel(), bytes)
+}
+
+pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
+    let .Some(lease) = marrow.state_claim_client<Client>(client_new) else { return }
+    defer marrow.state_release<Client>(move lease)
+    let probe: [u8; 0] = []
+    for n in 0u64..64u64 {
+        let .Some(meta) = marrow.Net.peek(display_channel(), mut probe) else { break }
+        let size = meta.payload_len.to_u64()
+        if size < 640u64 || size > PREVIEW_LIMIT {
+            let _ = marrow.Net.recv_seq(display_channel(), meta.seq, mut probe)
+            continue
+        }
+        let bytes = Vec.filled<u8>(size, 0u8)
+        let .Some(packet) = marrow.Net.recv_seq(display_channel(), meta.seq, mut bytes.view_of_mut()) else { break }
+        if packet.1 != meta.payload_len { continue }
+        let .Some(f) = view_frame(bytes.view_of()) else { continue }
+        if f.session == lease.value.frame.session {
+            if f.rev < lease.value.frame.rev { continue }
+        } else { lease.value = client_new() }
+        // A hopper or animal can change the trough during a drag. Recompute
+        // against that frame without disarming the press if the cursor is stable.
+        if f.session != lease.value.frame.session || lease.value.waiting
+            || f.items.stacks[CURSOR] != lease.value.frame.items.stacks[CURSOR] {
+            lease.value.preview = .None
+            lease.value.drag_button = 0u32
+        }
+        lease.value.frame = f
+        lease.value.waiting = false
+    }
+}
+
+pub fn on_client_tick() needs { marrow.Core, marrow.Ui, marrow.Net } {
+    let .Ready { lease } = marrow.state_try_claim_client<Client>() else { return }
+    defer marrow.state_release<Client>(move lease)
+    if lease.value.frame.session == 0u64 { return }
+    lease.value.ticks += 1u64
+    if marrow.Ui.gui_screen_id() == SCREEN.to_u32() {
+        lease.value.opened = true
+        if lease.value.ticks % 40u64 == 0u64 { let _ = send(gesture(lease.value.frame, KEEP)) }
+    } else if lease.value.opened || lease.value.ticks > 40u64 {
+        let _ = send(gesture(lease.value.frame, CLOSE))
+        lease.value = client_new()
+    }
+}
+
+priv fn text_for(key: str, fallback: str) -> str needs { marrow.Assets } {
+    let bytes = [0u8; 256]
+    let n = marrow.Assets.localize(std.hash.xxh64(key, 0u64), mut bytes).to_u64()
+    if n == 0u64 || n > bytes.len() { return fallback.clone() }
+    std.text.from_utf8_slice(bytes[0u64..n]) ?? fallback.clone()
+}
+
+priv fn icon(a: Stack) -> marrow.ItemView needs { marrow.WorldRead } {
+    let out = marrow.item_view_empty()
+    if a.count == 0u32 { return out }
+    out.key = marrow.stack_handle_icon_key(handle(a))
+    out.count = a.count
+    out.nbt_hash = a.meta.to_u64()
+    if a.meta != 0u32 {
+        if marrow.WorldRead.item_details_for(a.hash, a.meta) is .Some(info) {
+            out.max_damage = info.max_damage
+            out.damage = info.damage
+            out.glint = info.enchant_count > 0u32
+        }
+    }
+    out
+}
+
+priv fn slot_at(x: i32, y: i32) -> Option<u64> {
+    if x >= 79i32 && x < 97i32 && y >= 25i32 && y < 43i32 { return .Some(0u64) }
+    if x < 7i32 || x >= 169i32 { return .None }
+    let col = ((x - 7i32) / 18i32).to_u64()
+    if y >= 83i32 && y < 137i32 { return .Some(1u64 + col + ((y - 83i32) / 18i32).to_u64() * 9u64) }
+    if y >= 141i32 && y < 159i32 { return .Some(28u64 + col) }
+    .None
+}
+
+priv fn request(mut c: Client, slot: u8, action: marrow.SlotAction) needs { marrow.Net, marrow.Ui } {
+    if action == .None || c.waiting { return }
+    let g = gesture(c.frame, CLICK)
+    g.slot = slot
+    g.action = action
+    if action is .QuickCraft { drag_mode, slot_count } {
+        let drag = [0u32; 37]
+        let n = marrow.Ui.drag_slots(mut drag)
+        if n != slot_count.to_u32() || drag_mode < 1u8 || drag_mode > 3u8 { return }
+        for i in 0u64..n.to_u64() {
+            if drag[i] >= 37u32 { return }
+            g.drag[i] = drag[i].to_u8()
+        }
+    }
+    if send(g) { c.waiting = true }
+}
+
+priv fn draw(mut c: Client) needs { marrow.WorldRead, marrow.Ui, marrow.Net, marrow.Input, marrow.Assets } {
+    c.opened = true
+    let th = kit_vanilla.VanillaTheme.light()
+    let (w, h) = marrow.Ui.viewport()
+    let x = ((w.to_i32() - 176i32) / 2i32).to_f32()
+    let y = ((h.to_i32() - 166i32) / 2i32).to_f32()
+    let panel = marrow.rect(x, y, 176.0f32, 166.0f32)
+    let title = text_for("block.animal_feeding_trough.feeding_trough", "Feeding Trough")
+    let inventory = text_for("container.inventory", "Inventory")
+    let held = c.frame.items.stacks[CURSOR]
+    marrow.Ui.set_screen_menu_meta(0u32, icon(held))
+    marrow.Ui.nine_slice(theme.SPR_PANEL_LIGHT, panel, 1.0f32, false, 0xFFFFFFFFu32)
+    marrow.Ui.r#region("trough.bounds", panel, true)
+    let _ = marrow.Ui.sense_ex("trough.panel", .Panel, title, 0.0f32, true, true, panel)
+    let width = marrow.Ui.measure_text(title, 0u8, 1.0f32, 0u8)
+    kit_vanilla.mc_label_styled_sdk("trough.title", title, x + 88.0f32 - (width.to_i32() / 2i32).to_f32(),
+        y + 6.0f32, 1.0f32, 0x404040FFu32, false)
+    kit_vanilla.mc_label_styled_sdk("trough.inventory", inventory, x + 8.0f32, y + 72.0f32, 1.0f32, 0x404040FFu32, false)
+
+    let feed_action = kit_vanilla.mc_slot_sdk(th, "trough.food", icon(c.frame.items.stacks[0u64]), 0u8,
+        marrow.rect(x + 79.0f32, y + 25.0f32, 18.0f32, 18.0f32))
+    let player = Vec.with_capacity<marrow.ItemView>(36u64)
+    for i in 1u64..37u64 { player.push(icon(c.frame.items.stacks[i])) }
+    let (bag, bag_action) = kit_vanilla.mc_slot_grid_sdk(th, "trough.bag.", x + 7.0f32, y + 83.0f32,
+        9u32, 3u32, 18.0f32, player[0u64..27u64], marrow.SLOT_FLAG_PLAYER_INV)
+    let (bar, bar_action) = kit_vanilla.mc_slot_grid_sdk(th, "trough.bar.", x + 7.0f32, y + 141.0f32,
+        9u32, 1u32, 18.0f32, player[27u64..36u64], marrow.SLOT_FLAG_PLAYER_INV)
+    let (mx, my) = marrow.Input.mouse_pos()
+    let buttons = marrow.Input.mouse_buttons()
+    let pressed = buttons & (~c.buttons)
+    c.buttons = buttons
+    if feed_action != .None { request(mut c, 0u8, feed_action) }
+    else if bag >= 0i32 { request(mut c, (bag + 1i32).to_u8(), bag_action) }
+    else if bar >= 0i32 { request(mut c, (bar + 28i32).to_u8(), bar_action) }
+    else if held.count > 0u32 && !marrow.Ui.hit_test(panel) {
+        if (pressed & 1u32) != 0u32 { request(mut c, OUT, .PickupAll) }
+        else if (pressed & 2u32) != 0u32 { request(mut c, OUT, .PickupHalf) }
+    }
+
+    preview(mut c, buttons, pressed)
+    let cursor = held
+    if c.preview is .Some(projection) {
+        show_preview(projection, held, x, y)
+        cursor.count = projection.left
+    }
+    if cursor.count > 0u32 {
+        marrow.Ui.item("trough.carried", icon(cursor), marrow.rect(mx - 8.0f32, my - 8.0f32, 16.0f32, 16.0f32))
+    } else if held.count == 0u32 && slot_at(mx.to_i32() - x.to_i32(), my.to_i32() - y.to_i32()) is .Some(i) {
+        let a = c.frame.items.stacks[i]
+        if a.count > 0u32 { let _ = marrow.Ui.tooltip_show_item(a.hash, a.meta, a.count, mx.to_i32(), my.to_i32()) }
+    }
+}
+
+pub fn on_hud_2d() needs { marrow.Core, marrow.Ui, marrow.Net, marrow.Input, marrow.Assets, marrow.WorldRead } {
+    if marrow.Ui.gui_screen_id() != SCREEN.to_u32() { return }
+    darken()
+    let .Ready { lease } = marrow.state_try_claim_client<Client>() else { return }
+    defer marrow.state_release<Client>(move lease)
+    if lease.value.frame.session != 0u64 { draw(mut lease.value) }
+}

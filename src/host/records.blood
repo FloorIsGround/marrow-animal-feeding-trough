@@ -1,0 +1,131 @@
+namespace animal_feeding_trough
+
+// One checksummed MSAV1 frame per chunk. Changing a hopper doesn't rewrite
+// the rest of the world. The coordinates are also inside the frame so a key
+// collision, an old schema or a bad size cannot overwrite another inventory.
+priv const SCHEMA: u64 = 0x4146545F43484B31u64
+priv const MAX_FRAME: u64 = 16_777_120u64
+priv const CHUNK_HEADER: u64 = 16u64
+priv const ROW_HEADER: u64 = 36u64
+
+priv fn blob_key(c: ChunkKey) -> u64 {
+    let key: [u8; 12] = [0u8; 12]
+    wire.put_i32_le(mut key, 0u64, c.dim)
+    wire.put_i32_le(mut key, 4u64, c.cx)
+    wire.put_i32_le(mut key, 8u64, c.cz)
+    std.hash.xxh64(key, SCHEMA)
+}
+
+priv fn patch_for(meta: u32) -> Option<Vec<u8>> needs { marrow.WorldRead } {
+    if meta == 0u32 { return .Some(Vec.new<u8>()) }
+    let probe: [u8; 0] = []
+    let n = marrow.WorldRead.component_export(meta, mut probe)
+    if n <= 0i64 || n.to_u64() > MAX_FRAME { return .None }
+    let data = Vec.filled<u8>(n.to_u64(), 0u8)
+    if marrow.WorldRead.component_export(meta, mut data.items.slice_mut(0u64, n.to_u64())) != n {
+        return .None
+    }
+    .Some(move data)
+}
+
+priv fn encode_chunk(f: Farm, c: ChunkKey) -> Option<Vec<u8>> needs { marrow.WorldRead } {
+    let list = f.positions(c)
+    let rows = Vec.with_capacity<SavedRow>(list.len())
+    for i in 0u64..list.len() {
+        let .Some(b) = f.find(list[i]) else { return .None }
+        rows.push(SavedRow { at: b.at, food: b.food, xp: b.xp, loose: false })
+    }
+    for i in 0u64..f.spills.len() {
+        if f.spills[i].at.chunk() == c { rows.push(f.spills[i]) }
+    }
+    // An interruption cannot leave a carried item locked in a dead session.
+    // Store a recoverable drop, without a player identifier or session token.
+    let sessions = f.held.keys_view()
+    for i in 0u64..sessions.len() {
+        let row = try { f.held.get(sessions[i])? } catch { std.NotFound { .. } => return .None }
+        if row.at.chunk() == c { rows.push(row) }
+    }
+    if rows.len() > (MAX_FRAME - CHUNK_HEADER) / ROW_HEADER { return .None }
+    let raw = Vec.filled<u8>(CHUNK_HEADER, 0u8)
+    wire.put_i32_le(mut raw, 0u64, c.dim)
+    wire.put_i32_le(mut raw, 4u64, c.cx)
+    wire.put_i32_le(mut raw, 8u64, c.cz)
+    wire.put_u32_le(mut raw, 12u64, rows.len().to_u32())
+    for i in 0u64..rows.len() {
+        let b = rows[i]
+        let p = b.at
+        let .Some(payload) = patch_for(b.food.meta) else { return .None }
+        if raw.len() + ROW_HEADER + payload.len() + save.BLOB_HEADER_BYTES > MAX_FRAME { return .None }
+        let head: [u8; 36] = [0u8; 36]
+        wire.put_i32_le(mut head, 0u64, p.x)
+        wire.put_i32_le(mut head, 4u64, p.y)
+        wire.put_i32_le(mut head, 8u64, p.z)
+        wire.put_i32_le(mut head, 12u64, b.xp)
+        wire.put_u64_le(mut head, 16u64, b.food.hash)
+        wire.put_u32_le(mut head, 24u64, b.food.count)
+        wire.put_u32_le(mut head, 28u64, payload.len().to_u32())
+        wire.put_u32_le(mut head, 32u64, if b.loose { 1u32 } else { 0u32 })
+        for j in 0u64..ROW_HEADER { raw.push(head[j]) }
+        raw.append_move(move payload)
+    }
+    .Some(save.encode_blob(SCHEMA, 1u32, raw.view_of(), false))
+}
+
+priv fn decode_chunk(c: ChunkKey, bytes: [u8]) -> Option<Vec<SavedRow>> needs { marrow.WorldWrite } {
+    if bytes.len() > MAX_FRAME { return .None }
+    let decoded: save.DecodedBlob = match (try save.decode_blob(bytes, MAX_FRAME.to_u32())) {
+        .Ok { value } => move value,
+        .Err { .. } => return .None,
+    }
+    if decoded.schema_hash != SCHEMA || decoded.schema_version != 1u32 { return .None }
+    let src: [u8] = decoded.payload.view_of()
+    if src.len() < CHUNK_HEADER || wire.get_i32_le(src, 0u64) != c.dim
+        || wire.get_i32_le(src, 4u64) != c.cx || wire.get_i32_le(src, 8u64) != c.cz { return .None }
+    let count = wire.get_u32_le(src, 12u64).to_u64()
+    if count > (src.len() - CHUNK_HEADER) / ROW_HEADER { return .None }
+    let entries = Vec.with_capacity<SavedRow>(count)
+    let seen = Set.new<Spot>()
+    let off = CHUNK_HEADER
+    for i in 0u64..count {
+        if src.len() - off < ROW_HEADER { return .None }
+        let p = Spot { dim: c.dim, x: wire.get_i32_le(src, off),
+                       y: wire.get_i32_le(src, off + 4u64), z: wire.get_i32_le(src, off + 8u64) }
+        let kind = wire.get_u32_le(src, off + 32u64)
+        if p.chunk() != c || kind > 1u32 || (kind == 0u32 && !seen.insert(p)) { return .None }
+        let xp = wire.get_i32_le(src, off + 12u64)
+        let hash = wire.get_u64_le(src, off + 16u64)
+        let units = wire.get_u32_le(src, off + 24u64)
+        let size = wire.get_u32_le(src, off + 28u64).to_u64()
+        off += ROW_HEADER
+        if size > src.len() - off || xp < 0i32 { return .None }
+        let meta = if size == 0u64 { 0u32 } else {
+            marrow.WorldWrite.component_merge(0u32, src[off..off + size])
+        }
+        if size != 0u64 && meta == 0u32 { return .None }
+        let food = Stack { hash, meta, count: units }
+        if !food.valid() { return .None }
+        entries.push(SavedRow { at: p, food, xp, loose: kind == 1u32 })
+        off += size
+    }
+    if off != src.len() { return .None }
+    .Some(move entries)
+}
+
+priv fn save_chunk(mut f: Farm, c: ChunkKey) -> bool needs { marrow.WorldRead, marrow.Save } {
+    if !f.dirty.contains(c) { return true }
+    let .Some(frame) = encode_chunk(f, c) else { return false }
+    if !marrow.Save.save_blob(blob_key(c), frame.view_of()) { return false }
+    let _ = f.dirty.remove(c)
+    true
+}
+
+priv fn read_chunk(c: ChunkKey) -> Option<Vec<SavedRow>> needs { marrow.WorldWrite, marrow.Save } {
+    let key = blob_key(c)
+    let probe: [u8; 0] = []
+    let n = marrow.Save.load_blob(key, mut probe)
+    if n == -1i64 { return .Some(Vec.new<SavedRow>()) }
+    if n <= 0i64 || n.to_u64() > MAX_FRAME { return .None }
+    let frame = Vec.filled<u8>(n.to_u64(), 0u8)
+    if marrow.Save.load_blob(key, mut frame.items.slice_mut(0u64, n.to_u64())) != n { return .None }
+    decode_chunk(c, frame.view_of())
+}

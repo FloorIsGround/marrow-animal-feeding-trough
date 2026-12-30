@@ -1,0 +1,173 @@
+namespace animal_feeding_trough
+
+// Each loaded block has an ephemeral id so a delayed scan cannot wake its replacement.
+@derive(Copy, Eq, Hash)
+pub struct Spot {
+    priv dim: i32
+    priv x: i32
+    priv y: i32
+    priv z: i32
+}
+
+pub fn Spot.chunk(p: Spot) -> ChunkKey {
+    ChunkKey.from_block(p.dim, p.x, p.z)
+}
+
+// An item is a full registry hash, a live component handle and a count. Only the
+// component patch (never the session handle) crosses a save boundary.
+@derive(Copy, Eq)
+pub struct Stack {
+    priv hash: u64
+    priv meta: u32
+    priv count: u32
+}
+
+priv fn empty() -> Stack {
+    Stack { hash: 0u64, meta: 0u32, count: 0u32 }
+}
+
+pub fn Stack.valid(s: Stack) -> bool {
+    if s.count == 0u32 { return s == empty() }
+    s.hash != 0u64 && s.count <= 99u32 && s.meta != 0xFFFF_FFFFu32
+}
+
+pub fn Stack.shrink(s: Stack) -> Stack {
+    if s.count <= 1u32 { return empty() }
+    Stack { hash: s.hash, meta: s.meta, count: s.count - 1u32 }
+}
+
+// Counts, not fractional stack fullness. The reference displays a single sword
+// at level one and changes wheat levels at exactly 1, 16, 32 and 48.
+@budget(max_heap_allocs: 0)
+priv fn level(count: u32) -> u8 {
+    if count == 0u32 { 0u8 }
+    else if count < 16u32 { 1u8 }
+    else if count < 32u32 { 2u8 }
+    else if count < 48u32 { 3u8 }
+    else { 4u8 }
+}
+
+@derive(Copy, Eq)
+pub struct Basin {
+    priv id: u64
+    priv at: Spot
+    priv food: Stack
+    priv xp: i32
+    priv turn: u32
+    priv seq: u64
+    priv epoch: u64
+}
+
+@derive(Copy, Eq)
+priv struct SavedRow {
+    priv at: Spot
+    priv food: Stack
+    priv xp: i32
+    priv loose: bool
+}
+
+pub struct Farm {
+    priv spills: Vec<SavedRow>
+    priv held: Map<u64, SavedRow>
+    priv rows: Map<Spot, Basin>
+    priv locations: Map<u64, Spot>
+    priv chunks: Map<ChunkKey, Vec<Spot>>
+    priv dirty: Set<ChunkKey>
+    priv next_id: u64
+    priv clock: u64
+    priv active: Rounds
+    priv deadlines: Deadlines
+    priv due: Vec<u64>
+}
+
+pub fn Farm.new() -> Farm {
+    Farm {
+        spills: Vec.new<SavedRow>(), held: Map.new<u64, SavedRow>(),
+        rows: Map.new<Spot, Basin>(), locations: Map.new<u64, Spot>(),
+        chunks: Map.new<ChunkKey, Vec<Spot>>(), dirty: Set.new<ChunkKey>(),
+        next_id: 1u64, clock: 0u64, active: rounds_new(), deadlines: deadlines_new(), due: Vec.new<u64>(),
+    }
+}
+
+pub fn Farm.find(f: Farm, p: Spot) -> Option<Basin> {
+    try { .Some(f.rows.get(p)?) } catch { std.NotFound { .. } => .None }
+}
+
+pub fn Farm.positions(f: Farm, c: ChunkKey) -> Vec<Spot> {
+    try { f.chunks.get(c)? } catch { std.NotFound { .. } => Vec.new<Spot>() }
+}
+
+pub fn Farm.schedule(mut f: Farm, b: Basin) {
+    let next = if b.food.count == 0u32 { 0u64 } else { f.clock + first_delay(b.at) }
+    set_deadline(mut f, b, next)
+}
+
+pub fn Farm.add(mut f: Farm, p: Spot, food: Stack, xp: i32) -> Basin {
+    if f.find(p) is .Some(old) { return old }
+    let b = Basin {
+        id: f.next_id, at: p, food, xp, seq: 0u64, epoch: 0u64, turn: 0u32,
+    }
+    f.next_id += 1u64
+    let c = p.chunk()
+    let list = f.chunks.remove(c) ?? Vec.new<Spot>()
+    list.push(p)
+    let _ = f.chunks.insert(c, move list)
+    let _ = f.rows.insert(p, b)
+    let _ = f.locations.insert(b.id, p)
+    f.schedule(b)
+    b
+}
+
+// Publish / drain updates can change seq without changing the inventory. Only
+// real content changes invalidate viewers, touch disk or schedule a fresh scan.
+pub fn Farm.store(mut f: Farm, row: Basin) {
+    let .Some(old) = f.find(row.at) else { return }
+    if old.id != row.id { return }
+
+    let b = row
+    if b.food != old.food || b.xp != old.xp {
+        let _ = f.dirty.insert(row.at.chunk())
+        if b.food != old.food {
+            if b.food.count == 0u32 || old.food.hash != b.food.hash || old.food.meta != b.food.meta {
+                f.schedule(b)
+            }
+        }
+    }
+    let _ = f.rows.insert(b.at, b)
+}
+
+pub fn Farm.forget(mut f: Farm, p: Spot) {
+    let .Some(old) = f.rows.remove(p) else { return }
+    let _ = f.locations.remove(old.id)
+    set_deadline(mut f, old, 0u64)
+    let c = p.chunk()
+    let .Some(list) = f.chunks.remove(c) else { return }
+    for i in 0u64..list.len() {
+        if list[i] == p {
+            let last = list.pop() ?? p
+            if i < list.len() { list[i] = last }
+            break
+        }
+    }
+    if !list.is_empty() { let _ = f.chunks.insert(c, move list) }
+}
+
+pub fn Farm.step(mut f: Farm, running: bool, limit: u64) -> u64 {
+    f.due.clear()
+    if !running { return 0u64 }
+    f.clock += 1u64
+    select_due(mut f.active, f.clock, limit, mut f.due)
+}
+
+pub fn Farm.resolve(f: Farm, id: u64) -> Option<Basin> {
+    let p = try { f.locations.get(id)? } catch { std.NotFound { .. } => return .None }
+    f.find(p)
+}
+
+priv fn absf(v: f64) -> f64 {
+    if v < 0.0f64 { -v } else { v }
+}
+
+priv fn near_mouth(x: f64, feet: f64, z: f64) -> bool {
+    x * x + z * z <= 1.25f64 * 1.25f64 && feet >= -0.5f64 && feet <= 0.75f64
+}

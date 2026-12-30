@@ -1,0 +1,75 @@
+namespace animal_feeding_trough
+
+priv const SCAN_LIMIT: u64 = 32u64
+
+priv fn submit(mut d: Deadlines) -> bool needs { marrow.Core } {
+    if d.changes.is_empty() { return true }
+    let batch = [WakeUpdate { node: 0u64, dim: 0i32, cx: 0i32, cz: 0i32, due: 0u64, cancel: false }; 128]
+    let n = 0u64
+    for i in 0u64..d.changes.len() {
+        let notice = d.changes[i]
+        let c = notice.chunk
+        let cancel = notice.next == 0u64
+        let due = if cancel { 0u64 } else {
+            let .Some(when_due) = provider_tick(d.origin, notice.next) else { return false }
+            when_due
+        }
+        batch[n] = WakeUpdate { node: notice.id, dim: c.dim, cx: c.cx, cz: c.cz, due, cancel }
+        n += 1u64
+        if n == batch.len() || i + 1u64 == d.changes.len() {
+            if !wake_submit(batch[0u64..n]) { return false }
+            n = 0u64
+        }
+    }
+    d.queued.clear()
+    d.changes.clear()
+    true
+}
+
+// Validate the whole batch before touching a deadline. If the service goes
+// away at any point, the local scan still sees every unconsumed deadline.
+priv fn via_service(mut f: Farm, loaded: Set<ChunkKey>) -> bool needs { marrow.Core } {
+    let expected = ready_count(mut f.deadlines, f.clock, SCAN_LIMIT)
+    if !submit(mut f.deadlines) { return false }
+    if expected == 0u64 { return true }
+    let ids = [0u64; 32]
+    let .Some(reply) = wake_drain(mut ids[0u64..expected]) else { return false }
+    if !eligible(f, ids[0u64..reply.count], expected, reply.tick) { return false }
+    for i in 0u64..reply.count {
+        let .Some(b) = f.resolve(ids[i]) else { return false }
+        if b.food.count == 0u32 || !loaded.contains(b.at.chunk()) { return false }
+    }
+    for i in 0u64..reply.count {
+        let .Some(b) = f.resolve(ids[i]) else { continue }
+        f.due.push(b.id)
+        set_deadline(mut f, b, f.clock + 10u64)
+    }
+    true
+}
+
+priv fn advances(mut s: Server, running: bool) -> u64 needs { marrow.Core } {
+    if !running { s.farm.due.clear(); return 0u64 }
+    if !s.probed {
+        s.probed = true
+        match wake_connect() {
+            .Some(origin) => {
+                connect(mut s.farm, origin)
+                marrow.Core.log(.Info, "AFT_SCHEDULER=marrow-sim-host")
+            },
+            .None => marrow.Core.log(.Info, "AFT_SCHEDULER=standalone"),
+        }
+    }
+    if !s.farm.deadlines.online { return s.farm.step(true, SCAN_LIMIT) }
+    s.farm.clock += 1u64
+    s.farm.due.clear()
+    if via_service(mut s.farm, s.seen) {
+        if !s.hosted_wake && !s.farm.due.is_empty() {
+            s.hosted_wake = true
+            marrow.Core.log(.Info, "AFT_FIRST_HOSTED_WAKE")
+        }
+        return s.farm.due.len()
+    }
+    s.farm.deadlines = deadlines_new()
+    marrow.Core.log(.Warn, "AFT_SCHEDULER=failover")
+    select_due(mut s.farm.active, s.farm.clock, SCAN_LIMIT, mut s.farm.due)
+}

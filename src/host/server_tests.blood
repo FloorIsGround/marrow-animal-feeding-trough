@@ -1,0 +1,206 @@
+namespace animal_feeding_trough
+
+test "comparators use stack capacity independently of the hay level" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let p = test_spot(-5i32)
+    let s = server_new()
+    s.levels = [6u32, 7u32, 8u32, 9u32, 10u32]
+    let b = s.farm.add(p, empty(), 0i32)
+    let c = p.chunk()
+    marrow.sim_set_chunk_loaded(host, c.dim, c.cx, c.cz, true)
+    let ball = Stack { hash: std.hash.xxh64("minecraft:snowball", 0u64), meta: 0u32, count: 8u32 }
+    let tool = Stack { hash: std.hash.xxh64("minecraft:iron_pickaxe", 0u64), meta: 0u32, count: 1u32 }
+    marrow.sim_set_item_details_for(host, grain(1u32).hash, 0u32,
+        marrow.sim_item_details_new(64u32, 0u32, 0u32, 0u64, 0u32, "Wheat", "", [], [], "", "", []))
+    marrow.sim_set_item_details_for(host, ball.hash, 0u32,
+        marrow.sim_item_details_new(16u32, 0u32, 0u32, 0u64, 0u32, "Snowball", "", [], [], "", "", []))
+    marrow.sim_set_item_details_for(host, tool.hash, 0u32,
+        marrow.sim_item_details_new(1u32, 0u32, 0u32, 0u64, 0u32, "Iron Pickaxe", "", [], [], "", "", []))
+    provide { marrow.SimHost(host) } {
+        marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, 6u32)
+        let stacks = [grain(1u32), grain(5u32), grain(15u32), grain(16u32), grain(31u32),
+            grain(32u32), grain(47u32), grain(48u32), grain(64u32), ball, tool, empty()]
+        let signals = [1u8, 2u8, 4u8, 4u8, 7u8, 8u8, 11u8, 11u8, 15u8, 8u8, 15u8, 0u8]
+        for i in 0u64..stacks.len() {
+            b.food = stacks[i]
+            store(mut s, b)
+            assert s.paint.contains(p)
+            paint(mut s)
+            assert marrow.WorldRead.comparator_signal(p.dim, p.x, p.y, p.z, 2u8) == signals[i]
+            assert state_at(p) == 6u32 + level(b.food.count).to_u32()
+            store(mut s, b)
+            assert s.paint.is_empty()
+        }
+    }
+}
+
+test "hopper deltas serialize with meals and cannot reach a replacement" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    marrow.sim_container_set_owner(host, marrow.published_owner_key_for_mod_id("animal-feeding-trough"))
+    let p = test_spot(-5i32)
+    let s = server_new()
+    let start = s.farm.add(p, empty(), 0i32)
+    let item = grain(1u32)
+    provide { marrow.SimHost(host) } {
+        let .Some(bound) = replace(start, empty()) else { assert false; return }
+        store(mut s, bound)
+        for k in 0u32..64u32 {
+            assert marrow.sim_container_hopper_insert(host, p.dim, p.x, p.y, p.z, 0u16,
+                (k % 6u32).to_u8(), item.hash, 0u32, 1u32, 64u32) == 1u32
+        }
+        assert marrow.sim_container_hopper_insert(host, p.dim, p.x, p.y, p.z, 0u16,
+            1u8, item.hash, 0u32, 1u32, 64u32) == 0u32
+        assert marrow.sim_container_hopper_extract(host, p.dim, p.x, p.y, p.z, 0u16, 0u8, 1u32).count == 1u32
+        assert replace(bound, item) is .None
+        drain(mut s)
+        let .Some(full) = s.farm.find(p) else { assert false; return }
+        assert full.food == grain(63u32)
+        assert s.paint.contains(p) && s.farm.active.entries.len() == 1u64
+        let cow = ai.ENTITY_NULL
+        cow.bits = (1u64 << 32u64) | 17u64
+        assert !eat(mut s, full, cow)
+        marrow.sim_set_animal_breedable(host, cow, item.hash, true)
+        assert eat(mut s, full, cow)
+        let .Some(after) = s.farm.find(p) else { assert false; return }
+        assert after.food == grain(62u32) && !eat(mut s, after, cow)
+        unpublish(p)
+        s.farm.forget(p)
+        let fresh = s.farm.add(p, empty(), 0i32)
+        let .Some(rebound) = replace(fresh, empty()) else { assert false; return }
+        store(mut s, rebound)
+        let stale = marrow.published_slot_delta_empty()
+        stale.dim = p.dim
+        stale.x = p.x
+        stale.y = p.y
+        stale.z = p.z
+        stale.epoch = after.epoch
+        stale.seq = rebound.seq + 1u64
+        stale.item_hash = item.hash
+        stale.new_count = 34u32
+        apply_delta(mut s, stale)
+        assert s.farm.find(p) == .Some(rebound) && s.farm.active.entries.is_empty()
+    }
+}
+
+test "per-chunk save preserves contents and XP and refuses corrupt, truncated and misplaced frames" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let p = test_spot(-5i32)
+    let c = p.chunk()
+    let f = Farm.new()
+    let b = f.add(p, grain(31u32), 23i32)
+    let _ = f.add(test_spot(-6i32), empty(), 12i32)
+    let _ = f.add(test_spot(0i32), grain(20u32), 91i32)
+    provide { marrow.SimHost(host) } {
+        let .Some(buf) = encode_chunk(f, c) else { assert false; return }
+        let .Some(rows) = decode_chunk(c, buf.view_of()) else { assert false; return }
+        assert rows.len() == 2u64
+        assert rows[0u64].food == b.food && rows[0u64].at == p && rows[0u64].xp == 23i32
+        assert rows[1u64].food == empty() && rows[1u64].xp == 12i32
+        let other = ChunkKey { dim: -1i32, cx: c.cx, cz: c.cz }
+        assert decode_chunk(other, buf.view_of()) is .None
+        for n in 0u64..buf.len() { assert decode_chunk(c, buf[0u64..n]) is .None }
+        let end = buf.len() - 1u64
+        buf[end] = buf[end] ^ 1u8
+        assert decode_chunk(c, buf.view_of()) is .None
+        let _ = f.dirty.insert(c)
+        assert save_chunk(mut f, c)
+        assert !f.dirty.contains(c)
+        let .Some(saved) = read_chunk(c) else { assert false; return }
+        assert saved.len() == 2u64 && saved[0u64].food == b.food && saved[1u64].xp == 12i32
+    }
+}
+
+test "bounded census and reach checks handle negative block coordinates and adjacent floors" {
+    assert bounded_count(9999u32, 8192u64, 8192u64) == 4096u64
+    assert bounded_count(9999u32, 16u64, 8u64) == 8u64
+    assert bounded_count(3u32, 16u64, 8u64) == 3u64
+    assert floor_block(-16.125f64) == -17i32
+    assert floor_block(-16.0f64) == -16i32
+    assert floor_block(3.9f64) == 3i32
+    let p = test_spot(-20i32)
+    let inside = center(p, 0.25f64)
+    inside.z += 1.749f64
+    assert orb_reaches(p, inside)
+    inside.z += 0.01f64
+    assert !orb_reaches(p, inside)
+    assert room_for(20i32, 7i32, 3i32)
+    assert !room_for(20i32, 2_147_483_647i32, 2_147_483_647i32)
+    assert !room_for(20i32, 0i32, 1i32)
+}
+
+test "failed drops are retryable, independent of replacements, and survive storage faults" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let p = test_spot(3i32)
+    let c = p.chunk()
+    let s = server_new()
+    let _ = s.seen.insert(c)
+    let _ = s.farm.add(p, empty(), 42i32)
+    marrow.sim_set_chunk_loaded(host, c.dim, c.cx, c.cz, true)
+    provide { marrow.SimHost(host) } {
+        marrow.sim_set_faults(host, marrow.SimFaultConfig { mask: marrow.SIM_FAULT_DROP_ITEM, skip: 0u16, count: 1u16 })
+        let dropped = SavedRow { at: p, food: grain(47u32), xp: 0i32, loose: true }
+        deliver_or_retain(mut s.farm, dropped)
+        assert s.farm.spills.len() == 1u64
+        assert s.farm.spills[0u64] == dropped
+        assert save_chunk(mut s.farm, c)
+        marrow.sim_fail_save_reads(host, 0u16, 1u16)
+        assert read_chunk(c) is .None
+        let other = server_new()
+        assert load(mut other, c)
+        assert other.farm.spills.len() == 1u64 && other.farm.spills[0u64] == dropped
+        let .Some(replaced) = other.farm.find(p) else { assert false; return }
+        assert replaced.food == empty() && replaced.xp == 42i32
+        marrow.sim_set_chunk_loaded(host, c.dim, c.cx, c.cz, false)
+        deliver_spills(mut other)
+        assert other.farm.spills.len() == 1u64
+        marrow.sim_set_chunk_loaded(host, c.dim, c.cx, c.cz, true)
+        deliver_spills(mut other)
+        assert other.farm.spills.is_empty()
+        assert other.farm.dirty.contains(c)
+        assert save_chunk(mut other.farm, c)
+        let .Some(rows) = read_chunk(c) else { assert false; return }
+        assert rows.len() == 1u64 && !rows[0u64].loose && rows[0u64].xp == 42i32
+    }
+}
+
+test "a failed first storage read retries once, preserves contents, and stops at chunk unload" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let p = test_spot(-17i32)
+    let c = p.chunk()
+    let s = server_new()
+    s.levels[0u64] = 7u32
+    let f = Farm.new()
+    let _ = f.add(p, grain(4u32), 38i32)
+    let _ = f.dirty.insert(c)
+    marrow.sim_container_set_owner(host, marrow.published_owner_key_for_mod_id("animal-feeding-trough"))
+    marrow.sim_set_chunk_loaded(host, c.dim, c.cx, c.cz, true)
+    provide { marrow.SimHost(host) } {
+        marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, 7u32)
+        assert save_chunk(mut f, c)
+        marrow.sim_fail_save_reads(host, 0u16, 1u16)
+        let _ = s.arrivals.insert(c)
+        s.ticks = 1u64
+        arrivals(mut s)
+        assert !s.seen.contains(c) && s.retry_reads.contains(c) && s.farm.rows.is_empty()
+        assert s.farm.dirty.is_empty()
+        s.ticks = 20u64
+        arrivals(mut s)
+        let .Some(b) = s.farm.find(p) else { assert false; return }
+        assert b.food == grain(4u32) && b.xp == 38i32 && b.seq != 0u64
+        assert s.seen.contains(c) && s.retry_reads.is_empty()
+        unload(mut s, c)
+        marrow.sim_fail_save_reads(host, 0u16, 1u16)
+        let _ = s.arrivals.insert(c)
+        arrivals(mut s)
+        assert s.retry_reads.contains(c)
+        unload(mut s, c)
+        s.ticks = 40u64
+        arrivals(mut s)
+        assert s.retry_reads.is_empty() && s.farm.rows.is_empty() && s.farm.active.entries.is_empty()
+    }
+}

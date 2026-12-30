@@ -1,0 +1,1078 @@
+{
+  "id": "trough_menu",
+  "mc_versions": [
+    "26.4.1"
+  ],
+  "timeout_ms": 120000,
+  "strict_input": true,
+  "strict_logs": true,
+  "allow_log_patterns": [
+    "Failed to fetch user properties",
+    "Failed to fetch Realms feature flags",
+    "MinecraftClientHttpException"
+  ],
+  "world": {
+    "name": "trough_menu",
+    "preset": "superflat",
+    "mode": "creative",
+    "cheats": true,
+    "time": "noon",
+    "weather": "clear",
+    "difficulty": "peaceful"
+  },
+  "steps": [
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 0.5 0 24"
+    },
+    {
+      "type": "cmd",
+      "text": "/fill -5 -61 -4 5 -61 8 minecraft:oak_planks"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 0 -60 3 animal_feeding_trough:feeding_trough"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p hotbar.0 with minecraft:wheat 40"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p hotbar.1 with animal_feeding_trough:feeding_trough"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p hotbar.8 with minecraft:iron_pickaxe[minecraft:damage=74]"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.0 with minecraft:stone 61"
+    },
+    {
+      "type": "cmd",
+      "text": "/gamemode survival @p"
+    },
+    {
+      "type": "wait",
+      "ticks": 40
+    },
+    {
+      "type": "screenshot",
+      "save": "01_empty.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 15
+    },
+    {
+      "type": "screenshot",
+      "save": "02_panel.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.0",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.food",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "screenshot",
+      "save": "hovered.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 100,
+        "y": 50,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 5
+    },
+    {
+      "type": "screenshot",
+      "save": "clean.png",
+      "non_blank": true
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.4",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "center.png",
+      "non_blank": true
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bar.8",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "edge.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.food",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.1",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 5
+    },
+    {
+      "type": "screenshot",
+      "save": "held.png",
+      "non_blank": true
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bar.0",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 5
+    },
+    {
+      "type": "screenshot",
+      "save": "carried.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.1",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "down"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.2",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "left_two.png",
+      "non_blank": true
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.0",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "left_drag.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.0",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "up"
+    },
+    {
+      "type": "screenshot",
+      "save": "left_release.png",
+      "non_blank": true
+    },
+    {
+      "type": "wait",
+      "ticks": 1
+    },
+    {
+      "type": "screenshot",
+      "save": "left_first.png",
+      "non_blank": true
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 12,
+        "y": 12,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "left_split.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.food",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.0",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.9",
+      "button": "right",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "down"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.10",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "right_two.png",
+      "non_blank": true
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.11",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "right_drag.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.11",
+      "button": "right",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "up"
+    },
+    {
+      "type": "screenshot",
+      "save": "right_release.png",
+      "non_blank": true
+    },
+    {
+      "type": "wait",
+      "ticks": 1
+    },
+    {
+      "type": "screenshot",
+      "save": "right_first.png",
+      "non_blank": true
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 12,
+        "y": 12,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "right_split.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.food",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "escape",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 10
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if block 0 -60 3 animal_feeding_trough:feeding_trough[level=2] run say AFT_REMAINDER"
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if items entity @p inventory.1 minecraft:stone[count=20] if items entity @p inventory.2 minecraft:stone[count=20] run say AFT_SPLIT"
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if items entity @p inventory.9 minecraft:stone[count=1] if items entity @p inventory.10 minecraft:stone[count=1] if items entity @p inventory.11 minecraft:stone[count=1] run say AFT_PAINT"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.18 with minecraft:stone 50"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.20 with minecraft:stone 61"
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.20",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.18",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "down"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.19",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "cap_drag.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 263,
+        "y": 163,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "cap_offset.png",
+      "non_blank": true
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.19",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.19",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "up"
+    },
+    {
+      "type": "screenshot",
+      "save": "cap_release.png",
+      "non_blank": true
+    },
+    {
+      "type": "wait",
+      "ticks": 1
+    },
+    {
+      "type": "screenshot",
+      "save": "cap_first.png",
+      "non_blank": true
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 12,
+        "y": 12,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "cap_split.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.22",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "down"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "screenshot",
+      "save": "single.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.22",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "up"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "escape",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 10
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if items entity @p inventory.18 minecraft:stone[count=64] if items entity @p inventory.19 minecraft:stone[count=30] if items entity @p inventory.22 minecraft:stone[count=17] run say AFT_CAPPED"
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 14
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.22",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 100,
+        "y": 100,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 100,
+        "y": 100,
+        "space": "gui",
+        "button": "right",
+        "action": "down"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 2
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 100,
+        "y": 100,
+        "space": "gui",
+        "button": "right",
+        "action": "up"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 3
+    },
+    {
+      "type": "screenshot",
+      "save": "outside_right.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 100,
+        "y": 100,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 100,
+        "y": 100,
+        "space": "gui",
+        "button": "left",
+        "action": "down"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 2
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "click",
+        "x": 100,
+        "y": 100,
+        "space": "gui",
+        "button": "left",
+        "action": "up"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 3
+    },
+    {
+      "type": "screenshot",
+      "save": "outside_left.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "escape",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "cmd",
+      "text": "/execute unless items entity @p inventory.22 minecraft:stone if entity @e[type=item,distance=..12] run say AFT_DROPPED"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.7 with minecraft:stone 60"
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 10
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.7",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.5",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "down"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.6",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "even_drag.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 263,
+        "y": 163,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "even_offset.png",
+      "non_blank": true
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.6",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.6",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "up"
+    },
+    {
+      "type": "screenshot",
+      "save": "even_release.png",
+      "non_blank": true
+    },
+    {
+      "type": "wait",
+      "ticks": 1
+    },
+    {
+      "type": "screenshot",
+      "save": "even_first.png",
+      "non_blank": true
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 12,
+        "y": 12,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "even_split.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "escape",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 8
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if items entity @p inventory.5 minecraft:stone[count=30] if items entity @p inventory.6 minecraft:stone[count=30] run say AFT_EVEN"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.18 with minecraft:stone 34"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.19 with minecraft:air"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.20 with minecraft:stone 61"
+    },
+    {
+      "type": "wait",
+      "ticks": 8
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 10
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.20",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.18",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "down"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.19",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "limit_drag.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 263,
+        "y": 163,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "limit_offset.png",
+      "non_blank": true
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.bag.19",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.19",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "up"
+    },
+    {
+      "type": "screenshot",
+      "save": "limit_release.png",
+      "non_blank": true
+    },
+    {
+      "type": "wait",
+      "ticks": 1
+    },
+    {
+      "type": "screenshot",
+      "save": "limit_first.png",
+      "non_blank": true
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "mouse_move",
+        "x": 12,
+        "y": 12,
+        "space": "gui"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 4
+    },
+    {
+      "type": "screenshot",
+      "save": "limit_split.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.20",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500,
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ticks": 6
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "escape",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 8
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if items entity @p inventory.18 minecraft:stone[count=64] if items entity @p inventory.19 minecraft:stone[count=30] if items entity @p inventory.20 minecraft:stone[count=1] run say AFT_LIMIT"
+    }
+  ],
+  "assertions": [
+    {
+      "type": "ring_counters",
+      "dropped_commands": 0
+    },
+    {
+      "type": "logs_absent",
+      "patterns": [
+        "TRAP_",
+        "CMD_EXEC_FAIL",
+        "Feeding Trough could not",
+        "Invalid resource"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,414 @@
+{
+  "steps": [
+    {
+      "type": "barrier",
+      "name": "connected",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "server_cmd",
+      "text": "time set noon",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "weather clear",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "fill -5 -61 -3 5 -61 7 minecraft:oak_planks",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "setblock 0 -60 3 animal_feeding_trough:feeding_trough",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "setblock 0 -59 3 minecraft:hopper[facing=down]{Items:[{Slot:0b,id:\"minecraft:stone\",count:61}]}",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "tick sprint 30s",
+      "wait_ms": 250,
+      "timeout_ms": 75000,
+      "expect_log": "Sprint completed"
+    },
+    {
+      "type": "server_cmd",
+      "text": "setblock 0 -59 3 air",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute if block 0 -60 3 animal_feeding_trough:feeding_trough[level=4] run say AFT_STOCKED",
+      "wait_ms": 250,
+      "timeout_ms": 75000,
+      "expect_log": "AFT_STOCKED"
+    },
+    {
+      "type": "server_cmd",
+      "text": "tp TroughWest 0.12 -60 0.5 0 24",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "tp TroughEast 0.88 -60 0.5 0 24",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "gamemode survival @a",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "item replace entity @a hotbar.0 with minecraft:wheat 40",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "item replace entity TroughWest hotbar.8 with minecraft:iron_pickaxe[minecraft:damage=74,minecraft:custom_name=\"Farm tool\"]",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "scoreboard objectives add aft dummy",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "barrier",
+      "name": "prepared",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "wait",
+      "ms": 1400
+    },
+    {
+      "type": "interact",
+      "x": 0,
+      "y": -60,
+      "z": 3,
+      "face": "north",
+      "u": 0.5,
+      "v": 0.5
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "mouse_move",
+      "x": 12,
+      "y": 12,
+      "space": "gui"
+    },
+    {
+      "type": "wait",
+      "frames": 4
+    },
+    {
+      "type": "screenshot",
+      "file": "both_open.png"
+    },
+    {
+      "type": "mouse_move",
+      "x": 240,
+      "y": 101,
+      "space": "gui"
+    },
+    {
+      "type": "wait",
+      "frames": 4
+    },
+    {
+      "type": "screenshot",
+      "file": "both_hover.png"
+    },
+    {
+      "type": "barrier",
+      "name": "pickup",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "click",
+      "x": 240,
+      "y": 101,
+      "space": "gui",
+      "button": "left",
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ms": 1200
+    },
+    {
+      "type": "mouse_move",
+      "x": 168,
+      "y": 159,
+      "space": "gui"
+    },
+    {
+      "type": "wait",
+      "frames": 4
+    },
+    {
+      "type": "screenshot",
+      "file": "resolved.png"
+    },
+    {
+      "type": "barrier",
+      "name": "both_resolved",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute if block 0 -60 3 animal_feeding_trough:feeding_trough[level=0] run say AFT_ONE_WITHDRAWAL",
+      "wait_ms": 250,
+      "timeout_ms": 75000,
+      "expect_log": "AFT_ONE_WITHDRAWAL"
+    },
+    {
+      "type": "barrier",
+      "name": "empty",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "key",
+      "key": "escape",
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ms": 1200
+    },
+    {
+      "type": "barrier",
+      "name": "closed",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute store result score TroughWest aft run clear TroughWest minecraft:stone 0",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute store result score TroughEast aft run clear TroughEast minecraft:stone 0",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "scoreboard players operation total aft = TroughWest aft",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "scoreboard players operation total aft += TroughEast aft",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "scoreboard players operation winner aft = TroughWest aft",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "scoreboard players operation winner aft > TroughEast aft",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute if score total aft matches 61 if score winner aft matches 61 run say AFT_ONE_WINNER",
+      "wait_ms": 250,
+      "timeout_ms": 75000,
+      "expect_log": "AFT_ONE_WINNER"
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute positioned 0 -60 3 unless entity @e[type=item,distance=..8] run say AFT_NO_SPILL",
+      "wait_ms": 250,
+      "timeout_ms": 75000,
+      "expect_log": "AFT_NO_SPILL"
+    },
+    {
+      "type": "barrier",
+      "name": "checked",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "interact",
+      "x": 0,
+      "y": -60,
+      "z": 3,
+      "face": "north",
+      "u": 0.5,
+      "v": 0.5
+    },
+    {
+      "type": "wait",
+      "ms": 1500
+    },
+    {
+      "type": "barrier",
+      "name": "both_reopened",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "mouse_move",
+      "x": 312,
+      "y": 217,
+      "space": "gui"
+    },
+    {
+      "type": "wait",
+      "frames": 5
+    },
+    {
+      "type": "screenshot",
+      "file": "tool_source.png"
+    },
+    {
+      "type": "click",
+      "x": 312,
+      "y": 217,
+      "space": "gui",
+      "button": "left",
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "click",
+      "x": 240,
+      "y": 101,
+      "space": "gui",
+      "button": "left",
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ms": 1200
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute if block 0 -60 3 animal_feeding_trough:feeding_trough[level=1] unless items entity TroughWest hotbar.8 minecraft:iron_pickaxe run say AFT_TOOL_SENT",
+      "wait_ms": 250,
+      "timeout_ms": 75000,
+      "expect_log": "AFT_TOOL_SENT"
+    },
+    {
+      "type": "barrier",
+      "name": "deposited",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "mouse_move",
+      "x": 240,
+      "y": 101,
+      "space": "gui"
+    },
+    {
+      "type": "wait",
+      "ms": 800
+    },
+    {
+      "type": "screenshot",
+      "file": "tool_at_trough.png"
+    },
+    {
+      "type": "barrier",
+      "name": "inspected",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "barrier",
+      "name": "taken",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "key",
+      "key": "escape",
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ms": 1500
+    },
+    {
+      "type": "barrier",
+      "name": "returned",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute store result score tools aft run clear TroughEast minecraft:iron_pickaxe[minecraft:damage=74,minecraft:custom_name=\"Farm tool\"] 0",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute if score tools aft matches 1 if block 0 -60 3 animal_feeding_trough:feeding_trough[level=0] run say AFT_TOOL_RECEIVED",
+      "wait_ms": 250,
+      "timeout_ms": 75000,
+      "expect_log": "AFT_TOOL_RECEIVED"
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute store result score tools aft run clear @a minecraft:iron_pickaxe 0",
+      "wait_ms": 250,
+      "timeout_ms": 75000
+    },
+    {
+      "type": "server_cmd",
+      "text": "execute positioned 0 -60 3 if score tools aft matches 1 unless entity @e[type=item,distance=..8] run say AFT_TOOL_UNIQUE",
+      "wait_ms": 250,
+      "timeout_ms": 75000,
+      "expect_log": "AFT_TOOL_UNIQUE"
+    },
+    {
+      "type": "barrier",
+      "name": "done",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "disconnect",
+      "timeout_ms": 45000
+    }
+  ],
+  "expect_shots": [
+    "both_open.png",
+    "both_hover.png",
+    "resolved.png",
+    "tool_source.png",
+    "tool_at_trough.png"
+  ],
+  "forbid_logs": [
+    "re:TRAP_|FATAL|CMD_EXEC_FAIL|Feeding Trough could not|Invalid resource|StackOverflowError|OutOfMemoryError",
+    "re:Exception in thread|Failed to handle packet|Failed to load (mod|model)|Unexpected error|unhandled exception"
+  ]
+}

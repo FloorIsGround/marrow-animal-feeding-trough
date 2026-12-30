@@ -1,0 +1,403 @@
+{
+  "id": "trough_levels",
+  "mc_versions": [
+    "26.4.1"
+  ],
+  "timeout_ms": 120000,
+  "strict_input": true,
+  "strict_logs": true,
+  "allow_log_patterns": [
+    "Failed to fetch user properties",
+    "Failed to fetch Realms feature flags",
+    "MinecraftClientHttpException"
+  ],
+  "world": {
+    "name": "trough_levels",
+    "preset": "superflat",
+    "mode": "creative",
+    "cheats": true,
+    "time": "noon",
+    "weather": "clear",
+    "difficulty": "peaceful"
+  },
+  "steps": [
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 0.5 0 24"
+    },
+    {
+      "type": "cmd",
+      "text": "/fill -10 -61 -10 10 -61 10 minecraft:oak_planks"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p hotbar.0 with animal_feeding_trough:feeding_trough"
+    },
+    {
+      "type": "cmd",
+      "text": "/gamemode survival @p"
+    },
+    {
+      "type": "wait",
+      "ticks": 20
+    },
+    {
+      "type": "screenshot",
+      "save": "before.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -61,
+        "z": 3,
+        "face": "up",
+        "u": 0.5,
+        "v": 0.5
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "screenshot",
+      "save": "placed.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if block 0 -60 3 animal_feeding_trough:feeding_trough[level=0] unless items entity @p hotbar.0 animal_feeding_trough:feeding_trough run say AFT_PLACED"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.0 with minecraft:wheat 64"
+    },
+    {
+      "type": "wait",
+      "ticks": 8
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "screenshot",
+      "save": "02_panel.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.0",
+      "button": "left",
+      "mods": [
+        "shift"
+      ],
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 10
+    },
+    {
+      "type": "screenshot",
+      "save": "loaded.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "escape",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 10
+    },
+    {
+      "type": "screenshot",
+      "save": "full.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if block 0 -60 3 animal_feeding_trough:feeding_trough[level=4] unless items entity @p inventory.0 minecraft:wheat run say AFT_FILLED"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 0 -61 3 minecraft:hopper[facing=down]"
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "screenshot",
+      "save": "after_pull.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if block 0 -60 3 animal_feeding_trough:feeding_trough[level=0] if data block 0 -61 3 Items[{id:\"minecraft:wheat\",count:64}] run say AFT_DRAINED"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 0 -61 3 minecraft:stone"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock -4 -60 3 animal_feeding_trough:feeding_trough"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock -4 -59 3 minecraft:hopper[facing=down]{Items:[{Slot:0b,id:\"minecraft:stone\",count:1}]}"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock -2 -60 3 animal_feeding_trough:feeding_trough"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock -2 -59 3 minecraft:hopper[facing=down]{Items:[{Slot:0b,id:\"minecraft:stone\",count:16}]}"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 2 -60 3 animal_feeding_trough:feeding_trough"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 2 -59 3 minecraft:hopper[facing=down]{Items:[{Slot:0b,id:\"minecraft:stone\",count:32}]}"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 4 -60 3 animal_feeding_trough:feeding_trough"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 4 -59 3 minecraft:hopper[facing=down]{Items:[{Slot:0b,id:\"minecraft:stone\",count:48}]}"
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "wait",
+      "ticks": 20
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock -4 -59 3 air"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock -2 -59 3 air"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 2 -59 3 air"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 4 -59 3 air"
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if block 0 -60 3 animal_feeding_trough:feeding_trough[level=0] if block -4 -60 3 animal_feeding_trough:feeding_trough[level=1] if block -2 -60 3 animal_feeding_trough:feeding_trough[level=2] if block 2 -60 3 animal_feeding_trough:feeding_trough[level=3] if block 4 -60 3 animal_feeding_trough:feeding_trough[level=4] run say AFT_ALL_LEVELS"
+    },
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 -3.5 0 12"
+    },
+    {
+      "type": "wait",
+      "ticks": 20
+    },
+    {
+      "type": "screenshot",
+      "save": "all_levels.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/gamemode spectator @p"
+    },
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -53 -0.5 0 63"
+    },
+    {
+      "type": "wait",
+      "ticks": 20
+    },
+    {
+      "type": "screenshot",
+      "save": "overhead.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -55 -2.5 0 44"
+    },
+    {
+      "type": "wait",
+      "ticks": 20
+    },
+    {
+      "type": "screenshot",
+      "save": "oblique.png",
+      "non_blank": true
+    }
+  ],
+  "assertions": [
+    {
+      "type": "ring_counters",
+      "dropped_commands": 0
+    },
+    {
+      "type": "logs_absent",
+      "patterns": [
+        "TRAP_",
+        "CMD_EXEC_FAIL",
+        "Feeding Trough could not",
+        "Invalid resource"
+      ]
+    }
+  ]
+}

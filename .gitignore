@@ -1,0 +1,15 @@
+.blood/
+.marrow/
+build/
+*.marrow
+animal-feeding-trough-assets-*.zip
+*.bmod
+*.clot
+*.so
+*.dll
+*.dylib
+*.jar
+*.log
+
+__pycache__/
+*.pyc

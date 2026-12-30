@@ -1,0 +1,38 @@
+namespace animal_feeding_trough
+
+priv const NS: str = "animal_feeding_trough"
+priv const PATH: str = "feeding_trough"
+priv const BLOCK: str = "animal_feeding_trough:feeding_trough"
+
+/// One block and one matching block item. Level is visual state, never storage.
+pub fn register_content(mut pack: content.ContentPackBuilder) {
+    pack.add_state_prop(NS, "level", "", content.StatePropSpec {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32, values_off: 0u32, values_len: 0u32,
+        kind: content.PROP_INT, bit_width: 3u8, value_count: 5u16, min_val: 0i16, default_val: 0u16,
+    })
+    let def = content.BlockDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+        hardness: 2.0f32, blast_res: 3.0f32, light_level: 0u8,
+        min_tool_tier: 0u8, tool_kind_mask: content.TOOL_AXE, render_layer: content.RENDER_SOLID,
+        flags: content.BLK_TICKLESS | content.BLK_SUB_BOX_SHAPE | content.BLK_DROPS_SELF
+            | content.BLK_NO_SUFFOCATE | content.BLK_NO_REDSTONE_CONDUCT | content.BLK_HAS_COMPARATOR,
+        state_bits: 0u16, model_id: 0u32, loot_table_id: 0u32, map_color: 0xFF8F7748u32,
+    }
+    pack.add_block_with_shape(NS, PATH, def, content.BlockShapeBox.new(0u8, 0u8, 0u8, 16u8, 9u8, 16u8))
+    let _ = pack.set_block_sound(NS, PATH, .Wood)
+    let _ = pack.set_block_state_props(NS, PATH, [content.id_hash(NS, "level")])
+    pack.add_item(NS, PATH, content.ItemDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32, max_stack: 64u16, durability: 0u32,
+        rarity: content.RARITY_COMMON, category: content.ITEM_BLOCK_ITEM, attack_dmg: 0.0f32,
+        attack_speed: 0.0f32, mining_speed: 0.0f32, harvest_tier: 0u8, enchantability: 0u16,
+        armor_slot: content.ARMOR_NONE, armor_pts: 0.0f32, toughness: 0.0f32, knockback_res: 0.0f32,
+        energy_cap: 0u64, nutrition: 0u16, saturation: 0.0f32, flags: 0u32, block_id: 0u32,
+        model_id: 0u32, tab_id: content.CREATIVE_TAB_UNASSIGNED,
+    })
+    let _ = pack.add_item_tab_placement(NS, PATH, "minecraft", "functional_blocks", "minecraft:composter")
+}
+
+/// Records the mounted version once, independently of whether a world is open.
+pub fn on_init() needs { marrow.Core } {
+    marrow.Core.log(.Info, "Feeding Trough 0.1.0 ready")
+}

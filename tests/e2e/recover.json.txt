@@ -1,0 +1,355 @@
+{
+  "id": "trough_recover",
+  "mc_versions": [
+    "26.4.1"
+  ],
+  "timeout_ms": 120000,
+  "strict_input": true,
+  "strict_logs": true,
+  "allow_log_patterns": [
+    "Failed to fetch user properties",
+    "Failed to fetch Realms feature flags",
+    "MinecraftClientHttpException"
+  ],
+  "world": {
+    "name": "trough_recover",
+    "preset": "superflat",
+    "mode": "creative",
+    "cheats": true,
+    "time": "noon",
+    "weather": "clear",
+    "difficulty": "peaceful"
+  },
+  "steps": [
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 0.5 0 24"
+    },
+    {
+      "type": "cmd",
+      "text": "/fill -5 -61 -14 5 -61 8 minecraft:oak_planks"
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 0 -60 3 animal_feeding_trough:feeding_trough"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.0 with minecraft:carrot 31"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p hotbar.8 with minecraft:wheat 52"
+    },
+    {
+      "type": "cmd",
+      "text": "/scoreboard objectives add aft dummy"
+    },
+    {
+      "type": "cmd",
+      "text": "/gamemode survival @p"
+    },
+    {
+      "type": "wait",
+      "ticks": 30
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "screenshot",
+      "save": "02_panel.png",
+      "non_blank": true
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.0",
+      "button": "right",
+      "mods": [],
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 7
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.food",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 7
+    },
+    {
+      "type": "screenshot",
+      "save": "halved.png",
+      "non_blank": true
+    },
+    {
+      "type": "hover_node",
+      "id_suffix": "trough.food",
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 3
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "9",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 8
+    },
+    {
+      "type": "screenshot",
+      "save": "swapped.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "escape",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 10
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if items entity @p inventory.0 minecraft:carrot[count=15] if items entity @p hotbar.8 minecraft:carrot[count=16] if block 0 -60 3 animal_feeding_trough:feeding_trough[level=4] run say AFT_SWAP"
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.food",
+      "button": "left",
+      "mods": [
+        "shift"
+      ],
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 7
+    },
+    {
+      "type": "screenshot",
+      "save": "shift_to_player.png",
+      "non_blank": true
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "key",
+        "key": "escape",
+        "action": "tap"
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 10
+    },
+    {
+      "type": "cmd",
+      "text": "/execute store result score n aft run clear @p minecraft:wheat 0"
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if score n aft matches 52 if block 0 -60 3 animal_feeding_trough:feeding_trough[level=0] run say AFT_SHIFT_OUT"
+    },
+    {
+      "type": "cmd",
+      "text": "/item replace entity @p inventory.2 with minecraft:iron_pickaxe[minecraft:damage=29,minecraft:custom_name=\"Pick\"]"
+    },
+    {
+      "type": "wait",
+      "ticks": 10
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.2",
+      "button": "left",
+      "mods": [
+        "shift"
+      ],
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 7
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.food",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 7
+    },
+    {
+      "type": "screenshot",
+      "save": "going_away.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 -12.5 0 24"
+    },
+    {
+      "type": "wait",
+      "ticks": 18
+    },
+    {
+      "type": "screenshot",
+      "save": "out_of_range.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/execute store result score n aft run clear @p minecraft:iron_pickaxe[minecraft:damage=29,minecraft:custom_name=\"Pick\"] 0"
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if score n aft matches 1 if block 0 -60 3 animal_feeding_trough:feeding_trough[level=0] run say AFT_REFUNDED"
+    },
+    {
+      "type": "cmd",
+      "text": "/tp @p 0.5 -60 0.5 0 24"
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "act",
+      "body": {
+        "type": "interact",
+        "x": 0,
+        "y": -60,
+        "z": 3,
+        "face": "north",
+        "u": 0.5,
+        "v": 0.5,
+        "sneak": false
+      }
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "click_node",
+      "id_suffix": "trough.bag.0",
+      "button": "left",
+      "mods": [],
+      "timeout_ms": 4500
+    },
+    {
+      "type": "wait",
+      "ticks": 7
+    },
+    {
+      "type": "screenshot",
+      "save": "before_break.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/setblock 0 -60 3 air destroy"
+    },
+    {
+      "type": "wait",
+      "ticks": 12
+    },
+    {
+      "type": "screenshot",
+      "save": "dismissed.png",
+      "non_blank": true
+    },
+    {
+      "type": "cmd",
+      "text": "/execute store result score n aft run clear @p minecraft:carrot 0"
+    },
+    {
+      "type": "cmd",
+      "text": "/execute if score n aft matches 31 if block 0 -60 3 minecraft:air unless entity @e[type=item,nbt={Item:{id:\"minecraft:carrot\"}}] run say AFT_BROKEN_WITH_CURSOR"
+    }
+  ],
+  "assertions": [
+    {
+      "type": "ring_counters",
+      "dropped_commands": 0
+    },
+    {
+      "type": "logs_absent",
+      "patterns": [
+        "TRAP_",
+        "CMD_EXEC_FAIL",
+        "Feeding Trough could not",
+        "Invalid resource"
+      ]
+    }
+  ]
+}

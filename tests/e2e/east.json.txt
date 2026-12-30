@@ -1,0 +1,215 @@
+{
+  "steps": [
+    {
+      "type": "barrier",
+      "name": "connected",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "barrier",
+      "name": "prepared",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "wait",
+      "ms": 1400
+    },
+    {
+      "type": "interact",
+      "x": 0,
+      "y": -60,
+      "z": 3,
+      "face": "north",
+      "u": 0.5,
+      "v": 0.5
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "mouse_move",
+      "x": 12,
+      "y": 12,
+      "space": "gui"
+    },
+    {
+      "type": "wait",
+      "frames": 4
+    },
+    {
+      "type": "screenshot",
+      "file": "both_open.png"
+    },
+    {
+      "type": "mouse_move",
+      "x": 240,
+      "y": 101,
+      "space": "gui"
+    },
+    {
+      "type": "wait",
+      "frames": 4
+    },
+    {
+      "type": "screenshot",
+      "file": "both_hover.png"
+    },
+    {
+      "type": "barrier",
+      "name": "pickup",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "click",
+      "x": 240,
+      "y": 101,
+      "space": "gui",
+      "button": "left",
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ms": 1200
+    },
+    {
+      "type": "mouse_move",
+      "x": 168,
+      "y": 159,
+      "space": "gui"
+    },
+    {
+      "type": "wait",
+      "frames": 4
+    },
+    {
+      "type": "screenshot",
+      "file": "resolved.png"
+    },
+    {
+      "type": "barrier",
+      "name": "both_resolved",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "barrier",
+      "name": "empty",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "key",
+      "key": "escape",
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ms": 1200
+    },
+    {
+      "type": "barrier",
+      "name": "closed",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "barrier",
+      "name": "checked",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "interact",
+      "x": 0,
+      "y": -60,
+      "z": 3,
+      "face": "north",
+      "u": 0.5,
+      "v": 0.5
+    },
+    {
+      "type": "wait",
+      "ms": 1500
+    },
+    {
+      "type": "barrier",
+      "name": "both_reopened",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "barrier",
+      "name": "deposited",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "mouse_move",
+      "x": 240,
+      "y": 101,
+      "space": "gui"
+    },
+    {
+      "type": "wait",
+      "ms": 800
+    },
+    {
+      "type": "screenshot",
+      "file": "tool_at_trough.png"
+    },
+    {
+      "type": "barrier",
+      "name": "inspected",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "click",
+      "x": 240,
+      "y": 101,
+      "space": "gui",
+      "button": "left",
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ms": 1200
+    },
+    {
+      "type": "barrier",
+      "name": "taken",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "key",
+      "key": "escape",
+      "action": "tap"
+    },
+    {
+      "type": "wait",
+      "ms": 1500
+    },
+    {
+      "type": "barrier",
+      "name": "returned",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "barrier",
+      "name": "done",
+      "timeout_ms": 150000
+    },
+    {
+      "type": "wait",
+      "ms": 3300
+    },
+    {
+      "type": "disconnect",
+      "timeout_ms": 45000
+    }
+  ],
+  "expect_shots": [
+    "both_open.png",
+    "both_hover.png",
+    "resolved.png",
+    "tool_at_trough.png"
+  ],
+  "forbid_logs": [
+    "re:TRAP_|FATAL|CMD_EXEC_FAIL|Feeding Trough could not|Invalid resource|StackOverflowError|OutOfMemoryError",
+    "re:Exception in thread|Failed to handle packet|Failed to load (mod|model)|Unexpected error|unhandled exception"
+  ]
+}

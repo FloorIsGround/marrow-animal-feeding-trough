@@ -3,7 +3,7 @@
   "module": ".",
   "name": "Animal Feeding Trough",
   "id": "animal-feeding-trough",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "side": "both",
   "install": "Install on both client and server",
   "sdk": "^0.3.25",
@@ -25,7 +25,7 @@
   "upstream": "https://www.curseforge.com/minecraft/mc-mods/animal-feeding-trough/files/5305053",
   "proof": "https://github.com/Slexom/animal-feeding-trough/blob/86392c70ade8a96ad5cab1aaa3dc9e8013f10a90/LICENSE",
   "upstream_license": "CC0-1.0 on Fabric",
-  "source_commit": "3ff7632cb3fa6bc91f29518dcd3449c287edbec4",
+  "source_commit": "c7dfef5faf51591de6c543df79b0522650811785",
   "shots": [
     {
       "id": "hearts",
@@ -46,7 +46,7 @@
   "authors": "Slexom",
   "summary": "Stock a feeding trough and let nearby adult animals walk over and eat their breeding food.",
   "use": "Make a trough from five wooden slabs. Place it where the animals can reach it and add wheat for cows. Each parent eats one piece.",
-  "limit": "Update to 0.1.1 to prevent inventory and XP loss if part of a chunk is still loading. This cannot restore previously lost items. Keep the animals and trough loaded. The optional tick service can schedule scans. The trough does not feed animals while unloaded or import Fabric inventories.",
+  "limit": "Keep the animals and trough loaded. Optional Pulse (pulse 0.1.0+) can schedule loaded scans. The trough does not feed animals while unloaded or import Fabric inventories.",
   "credit": "The original Fabric models, blockstate and translations use Slexom’s CC0 dedication. Minecraft supplies the textures. The new Blood code is MIT licensed.",
   "check": "The player shift-clicked sixteen wheat into the trough. The client verified the initial fill level, three cows after feeding and the lower fill level."
 }

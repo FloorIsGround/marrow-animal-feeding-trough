@@ -2,11 +2,11 @@
   "layers": [
     {
       "kind": "code",
-      "file": "animal-feeding-trough-0.1.1.marrow",
-      "blake3": "f951d57b8ad71c1404186e3dcf59d0348d954234c85dea3501e05069098b6bad",
-      "size": 54467,
+      "file": "animal-feeding-trough-0.1.2.marrow",
+      "blake3": "21e94850dcf8708b49b3d03bf0523ec3ceea49835a1cffaec9fd48607eb947c8",
+      "size": 54552,
       "entries": 30,
-      "sha256": "b0972889b8821274f774383f29a1bf4f8e9fb3a57dde85ad911fbf200083733c"
+      "sha256": "c0ff91e10679b3165ae8b3fa4f27d33edd03b23422651d3944175772fb7ad119"
     },
     {
       "kind": "assets",

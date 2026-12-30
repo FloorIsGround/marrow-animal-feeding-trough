@@ -2,11 +2,11 @@
   "layers": [
     {
       "kind": "code",
-      "file": "animal-feeding-trough-0.1.0.marrow",
-      "blake3": "141ad2ad7cb6b640c388fc4a42710cbc48122b754db673d29d9cc8725622e6b3",
-      "size": 51815,
-      "entries": 29,
-      "sha256": "1a92c095667f55672d60fffb0a882d52e2646796a4dde7815a7e9c8c2a7eb49f"
+      "file": "animal-feeding-trough-0.1.1.marrow",
+      "blake3": "f951d57b8ad71c1404186e3dcf59d0348d954234c85dea3501e05069098b6bad",
+      "size": 54467,
+      "entries": 30,
+      "sha256": "b0972889b8821274f774383f29a1bf4f8e9fb3a57dde85ad911fbf200083733c"
     },
     {
       "kind": "assets",
@@ -18,8 +18,8 @@
     }
   ],
   "gameplay_sha256": {
-    "hearts": "4b65dcd33f15951104f077769bf4bbde0ec307db6e39b4000664885df59de125",
-    "approach": "f31efcb5c3f276dd2b36b3f3fa9eb4ff3c067c3351f5917471ae703407bbd24c",
-    "family": "1f57b0b0f0f6bbdf2d3d5f207470feff2721abf7d4cb881781ca267db53668b3"
+    "hearts": "e2961d97e5c1e0eaca76eeffce98f7c4050280ae27ee7fec97ef52676ba97e2a",
+    "approach": "6920da48102e49dc24781efee6c66657abef0544cdf238759778398a5b20154a",
+    "family": "88e7b96ef877f50c9964216ee6f446e75beef104475e203a630b0008674d7dbe"
   }
 }

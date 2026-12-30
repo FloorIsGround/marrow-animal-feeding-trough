@@ -2,12 +2,12 @@
 
 An unofficial port of [Slexom’s Animal Feeding Trough](https://www.curseforge.com/minecraft/mc-mods/animal-feeding-trough) for Minecraft Java 26.4.1. Put wheat in a trough in a cow pen and leave an open route to it. Eligible adults walk over, eat one wheat each and enter love mode. Minecraft handles pairing, babies and cooldowns.
 
-Version **0.1.0** targets [Fabric 1.1.0+1.20.1](https://www.curseforge.com/minecraft/mc-mods/animal-feeding-trough/files/5305053). It runs on **Marrow 0.3.25** on both the server and the client. No additional mod, scheduler or configuration is required.
+Version **0.1.1** targets [Fabric 1.1.0+1.20.1](https://www.curseforge.com/minecraft/mc-mods/animal-feeding-trough/files/5305053). It runs on **Marrow 0.3.26** on both the server and the client. No additional mod, scheduler or configuration is required.
 
 <!-- release-gallery -->
 ![Two adult cows enter love mode after eating wheat at the trough.](docs/media/hearts.png)
 
-[Download 0.1.0](https://github.com/FloorIsGround/marrow-animal-feeding-trough/releases/tag/v0.1.0) · Install on both client and server · [Release checks](release/README.md)
+[Download 0.1.1](https://github.com/FloorIsGround/marrow-animal-feeding-trough/releases/tag/v0.1.1) · Install on both client and server · [Release checks](release/README.md)
 
 <details>
 <summary>More gameplay screenshots</summary>
@@ -23,6 +23,10 @@ A calf joins the two adults in the pen after feeding.
 </details>
 
 <!-- /release-gallery -->
+
+## Reload fix in 0.1.1
+
+When a chunk returns, its sections can arrive on different ticks. The trough now keeps its saved food and experience until the block can be checked. Upgrade before loading important saves. This fix cannot restore a row already lost in 0.1.0.
 
 ## Using the trough
 
@@ -49,7 +53,7 @@ The Marrow mod ID is `animal-feeding-trough`. The item and block both use `anima
 
 ## Build
 
-Use the matching Marrow 0.3.25 CLI, SDK and native library with Blood 0.0.26. From the repository root, choose an output directory **outside** the mod tree.
+Use the matching Marrow 0.3.26 CLI, SDK and native library with Blood 0.0.26. From the repository root, choose an output directory **outside** the mod tree.
 
 ```sh
 out=$(mktemp -d)

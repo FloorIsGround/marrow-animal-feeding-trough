@@ -24,7 +24,7 @@
         "AFT_TOOL_UNIQUE"
       ],
       "server_forbid_logs": [
-        "re:ERROR|Exception|TRAP_|trap:|FATAL|CMD_EXEC_FAIL|Invalid resource|Feeding Trough could not|Feeding Trough retained|Unknown or incomplete|Incorrect argument|Failed to parse|Expected whitespace|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+        "re:ERROR|Exception|TRAP_|trap:|FATAL|CMD_EXEC_FAIL|Invalid resource|Feeding Trough could not|Feeding Trough retained|Unknown or incomplete|Incorrect argument|Failed to parse|Expected whitespace|AFT_SCHEDULER=failover|AFT_SCHEDULER=pulse"
       ],
       "clients": [
         "TroughWest=e2e/west.json.txt",

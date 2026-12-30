@@ -21,7 +21,7 @@
         "AFT_CRAFT"
       ],
       "forbid_logs": [
-        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=pulse"
       ]
     },
     {
@@ -46,7 +46,7 @@
         "AFT_ONLY_ONCE"
       ],
       "forbid_logs": [
-        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=pulse"
       ]
     },
     {
@@ -75,7 +75,7 @@
         "AFT_BROKEN_WITH_CURSOR"
       ],
       "forbid_logs": [
-        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=pulse"
       ]
     },
     {
@@ -135,7 +135,7 @@
         "AFT_LIMIT"
       ],
       "forbid_logs": [
-        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=pulse"
       ]
     },
     {
@@ -165,7 +165,7 @@
         "AFT_ALL_LEVELS"
       ],
       "forbid_logs": [
-        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=pulse"
       ]
     },
     {
@@ -192,7 +192,7 @@
         "AFT_MEAL_PAID"
       ],
       "forbid_logs": [
-        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=marrow-sim-host"
+        "re:TRAP_|CMD_EXEC_FAIL|Feeding Trough could not|Feeding Trough retained|Invalid resource|AFT_SCHEDULER=failover|AFT_SCHEDULER=pulse"
       ]
     }
   ]

@@ -54,7 +54,7 @@ priv fn advances(mut s: Server, running: bool) -> u64 needs { marrow.Core } {
         match wake_connect() {
             .Some(origin) => {
                 connect(mut s.farm, origin)
-                marrow.Core.log(.Info, "AFT_SCHEDULER=marrow-sim-host")
+                marrow.Core.log(.Info, "AFT_SCHEDULER=pulse")
             },
             .None => marrow.Core.log(.Info, "AFT_SCHEDULER=standalone"),
         }

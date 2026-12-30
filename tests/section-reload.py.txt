@@ -69,13 +69,13 @@ def commands(running):
 
 
 def job(args, hosted, running):
-    mode = "marrow-sim-host" if hosted else "standalone"
+    mode = "pulse" if hosted else "standalone"
     steps = commands(running)
     expected = [f"Feeding Trough {args.version} ready", f"AFT_SCHEDULER={mode}"]
     forbidden = json.loads(Path("tests/server-matrix.json.txt").read_text())["jobs"][0]["forbid_logs"]
     if hosted:
         expected.append("AFT_FIRST_HOSTED_WAKE")
-        forbidden = [rule.replace("AFT_SCHEDULER=marrow-sim-host", "AFT_SCHEDULER=standalone") for rule in forbidden]
+        forbidden = [rule.replace("AFT_SCHEDULER=pulse", "AFT_SCHEDULER=standalone") for rule in forbidden]
     expected.extend(step.split("run say ")[1] for step in steps if "run say " in step)
     return dict(name=f"reload-{mode}-{'running' if running else 'frozen'}", kind="server", hosts=args.host,
                 mod=str((args.hosted if hosted else args.standalone).resolve()), marrow_runtime="0.3.26",
@@ -88,7 +88,7 @@ if __name__ == "__main__":
     parser.add_argument("host")
     parser.add_argument("standalone", type=Path)
     parser.add_argument("hosted", type=Path, nargs="?")
-    parser.add_argument("--version", default="0.1.1")
+    parser.add_argument("--version", default="0.1.2")
     args = parser.parse_args()
     jobs = [job(args, hosted, running) for hosted in (False, True) if not hosted or args.hosted
             for running in (False, True)]

@@ -2,7 +2,7 @@
 
 An unofficial port of [Slexom’s Animal Feeding Trough](https://www.curseforge.com/minecraft/mc-mods/animal-feeding-trough) for Minecraft Java 26.4.1. Put wheat in a trough in a cow pen and leave an open route to it. Eligible adults walk over, eat one wheat each and enter love mode. Minecraft handles pairing, babies and cooldowns.
 
-Version **0.1.1** targets [Fabric 1.1.0+1.20.1](https://www.curseforge.com/minecraft/mc-mods/animal-feeding-trough/files/5305053). It runs on **Marrow 0.3.26** on both the server and the client. No additional mod, scheduler or configuration is required.
+Version **0.1.2** targets [Fabric 1.1.0+1.20.1](https://www.curseforge.com/minecraft/mc-mods/animal-feeding-trough/files/5305053). It runs on **Marrow 0.3.26** on both the server and the client. No additional mod, scheduler or configuration is required.
 
 <!-- release-gallery -->
 ![Two adult cows enter love mode after eating wheat at the trough.](docs/media/hearts.png)
@@ -69,9 +69,9 @@ The pack command writes a source archive and a companion asset ZIP. The flag `--
 
 The built-in schedule works independently. Empty troughs have no feeding deadline. A stocked trough first scans after 1–5 running ticks, then normally every 10. A world can start up to 32 scans per tick. A delayed trough gets one scan when served. Freezing pauses the clock, stepping advances it, and unloading removes the deadline. No animal is fed for missed time.
 
-### Single-package setup
+### Single-package setup ([Pulse](https://github.com/FloorIsGround/marrow-pulse))
 
-If you have the self-contained server package `marrow-sim-host` 0.2.0, add it to the server or single-player pack and rebuild. The mod detects the service automatically on the first running tick. No client add-on, separate scheduler library, kit or governor is needed. Use only one copy of the host. To switch back, leave the host out of the next build.
+Install the optional server-only **[Pulse](https://github.com/FloorIsGround/marrow-pulse)** package (`pulse` `0.1.0+`) alongside Animal Feeding Trough in your server or single-player pack and rebuild. The mod detects `pulse.sim.v1` automatically on the first running tick (with backwards-compatible fallback to `blood_marrow.sim_sched_host.v1`). No client add-on, separate scheduler library, kit or governor is needed. Use only one copy of the host. To switch back, leave Pulse out of the next build.
 
 The service schedules work in loaded chunks. It never loads chunks or grants extra work for time away. The cost of service calls depends on the workload.
 
@@ -88,7 +88,7 @@ marrow check "$stage/mods" --strict-wiring
 marrow fuse "$stage/mods" --mc 26.4.1 --compile --check-sides -o "$stage/with-host.clot"
 ```
 
-The server probes `blood_marrow.sim_sched_host.v1` once per world on its first running tick. Look for `AFT_SCHEDULER=standalone` or `AFT_SCHEDULER=marrow-sim-host`. In the second mode, stocking a trough produces `AFT_FIRST_HOSTED_WAKE` on the first validated batch. The provider supplies due IDs. Inventory, loaded state, deadlines and saves remain local. A failed call or invalid batch produces `AFT_SCHEDULER=failover` and resumes the independent schedule that same tick for the rest of the session.
+The server probes `pulse.sim.v1` (falling back to `blood_marrow.sim_sched_host.v1`) once per world on its first running tick. Look for `AFT_SCHEDULER=standalone` or `AFT_SCHEDULER=pulse`. In the second mode, stocking a trough produces `AFT_FIRST_HOSTED_WAKE` on the first validated batch. The provider supplies due IDs. Inventory, loaded state, deadlines and saves remain local. A failed call or invalid batch produces `AFT_SCHEDULER=failover` and resumes the independent schedule that same tick for the rest of the session.
 
 ## Evidence and limits
 

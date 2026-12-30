@@ -78,10 +78,10 @@ For the hosted server matrix, reuse `$stage/mods` from the optional build and re
 ```sh
 jq --arg h "$FLEET_HOST" --arg mod "$stage/mods" '
   def require_host:
-    map(sub("AFT_SCHEDULER=standalone"; "AFT_SCHEDULER=marrow-sim-host"))
+    map(sub("AFT_SCHEDULER=standalone"; "AFT_SCHEDULER=pulse"))
     + ["AFT_FIRST_HOSTED_WAKE"];
   def forbid_local:
-    map(sub("AFT_SCHEDULER=marrow-sim-host"; "AFT_SCHEDULER=standalone"));
+    map(sub("AFT_SCHEDULER=pulse"; "AFT_SCHEDULER=standalone"));
   .jobs[] |= (
     .hosts=$h | .mod=$mod |
     .expect_logs |= require_host | .forbid_logs |= forbid_local |

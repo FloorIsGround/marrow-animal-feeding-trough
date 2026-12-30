@@ -1,6 +1,6 @@
 namespace animal_feeding_trough
 
-priv fn service_setup(host: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, count: u8) {
+priv fn service_setup(host: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
     let svc = marrow.service_hash(WAKE_TOKEN)
     let pong = [0u8; 24]
     pong[0u64] = 1u8
@@ -8,21 +8,12 @@ priv fn service_setup(host: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, co
     wire.put_u64_le(mut pong, 16u64, 500u64)
     marrow.sim_register_service_reply(host, svc, 5u16, [1u8, 0u8, 0u8, 0u8])
     marrow.sim_register_service_reply(host, svc, 1u16, pong)
-    marrow.sim_register_service_reply(host, svc, 2u16, [1u8, 0u8, 0u8, 0u8, count, 0u8, 0u8, 0u8])
 }
 
-priv fn fixture_reply(host: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, tick: u64, ids: [u64]) {
-    let reply = [0u8; 784]
-    reply[0u64] = 1u8
-    reply[4u64] = ids.len().to_u8()
-    wire.put_u64_le(mut reply, 8u64, tick)
-    for i in 0u64..ids.len() {
-        wire.put_u64_le(mut reply, 16u64 + i * 24u64, ids[i])
-        wire.put_u64_le(mut reply, 24u64 + i * 24u64, 900_000u64)
-        reply[35u64 + i * 24u64] = 5u8
-    }
-    marrow.sim_register_service_reply(host, marrow.service_hash(WAKE_TOKEN), 4u16,
-        reply[0u64..16u64 + ids.len() * 24u64])
+priv fn bus_calls(host: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> u64 {
+    std.sync.Shared.with_mutex<marrow.SimState, u64>(host, |mut st: marrow.SimState| -> u64 {
+        st.service_bus.calls.len()
+    })
 }
 
 test "absence at first running tick latches independent timing without later probes" {
@@ -35,155 +26,52 @@ test "absence at first running tick latches independent timing without later pro
         assert advances(mut s, false) == 0u64 && !s.probed
         assert advances(mut s, true) == 1u64 && s.probed
         assert !s.farm.deadlines.online && s.farm.due[0u64] == b.id
-        service_setup(host, 1u8)
+        service_setup(host)
         for i in 0u64..150u64 { assert advances(mut s, false) == 0u64 }
         for i in 0u64..9u64 { assert advances(mut s, true) == 0u64 }
         assert advances(mut s, true) == 1u64
-        assert s.farm.clock == 11u64 && !s.farm.deadlines.online && s.farm.deadlines.changes.is_empty()
+        assert s.farm.clock == 11u64 && !s.farm.deadlines.online && bus_calls(host) == 0u64
     }
 }
 
-test "provider deadlines are one-shot and loss on a later drain falls back once on the same tick" {
+test "pulse presence probes once and keeps loaded trough ticks strictly local (zero per-tick IPC)" {
     let host = marrow.sim_new()
     defer marrow.sim_close(move host)
     let s = server_new()
     let p = test_spot(0i32)
     let _ = s.seen.insert(p.chunk())
     let b = s.farm.add(p, grain(3u32), 0i32)
-    service_setup(host, 1u8)
-    fixture_reply(host, 500u64, [b.id])
+    service_setup(host)
     provide { marrow.SimHost(host) } {
-        assert advances(mut s, true) == 1u64 && s.farm.deadlines.online
+        assert advances(mut s, true) == 1u64 && s.probed && !s.farm.deadlines.online
         assert s.farm.due[0u64] == b.id && deadline(s.farm.active, b.id) == 11u64
-        assert s.farm.deadlines.changes.len() == 1u64 && s.farm.deadlines.ready == 0u64
-        marrow.sim_register_service_error(host, marrow.service_hash(WAKE_TOKEN), 4u16, marrow.SERVICE_ERR_TRAPPED)
+        let after_probe = bus_calls(host)
+        assert after_probe == 3u64 // op5 reset + op1 wake_connect + op1 factory probe
         for i in 0u64..100u64 { assert advances(mut s, false) == 0u64 }
-        assert s.farm.clock == 1u64 && s.farm.deadlines.changes.len() == 1u64
+        assert s.farm.clock == 1u64
         for i in 0u64..9u64 { assert advances(mut s, true) == 0u64 }
-        assert s.farm.deadlines.online && s.farm.deadlines.changes.is_empty()
-        assert advances(mut s, true) == 1u64 && !s.farm.deadlines.online
+        assert advances(mut s, true) == 1u64
         assert s.farm.due[0u64] == b.id && deadline(s.farm.active, b.id) == 21u64
-        fixture_reply(host, 520u64, [b.id])
-        for i in 0u64..9u64 { assert advances(mut s, true) == 0u64 }
-        assert advances(mut s, true) == 1u64 && !s.farm.deadlines.online
-        assert s.farm.find(p) == .Some(b)
+        assert bus_calls(host) == after_probe
     }
 }
 
-test "missing, duplicate, mistimed or foreign wake never consumes a partial batch" {
-    for fault in 0u64..6u64 {
-        let host = marrow.sim_new()
-        defer marrow.sim_close(move host)
-        let s = server_new()
-        let p = test_spot(0i32)
-        let _ = s.seen.insert(p.chunk())
-        let a = s.farm.add(p, grain(4u32), 3i32)
-        let b = s.farm.add(test_spot(5i32), grain(4u32), 0i32)
-        let later = s.farm.add(test_spot(3i32), grain(4u32), 0i32)
-        service_setup(host, 3u8)
-        if fault == 0u64 { fixture_reply(host, 500u64, [a.id, a.id]) }
-        else if fault == 1u64 { fixture_reply(host, 500u64, [a.id, 999u64]) }
-        else if fault == 2u64 { fixture_reply(host, 500u64, [b.id]) }
-        else if fault == 3u64 { fixture_reply(host, 500u64, [a.id, later.id]) }
-        else if fault == 4u64 { fixture_reply(host, 499u64, [a.id, b.id]) }
-        else { marrow.sim_register_service_error(host, marrow.service_hash(WAKE_TOKEN), 2u16, marrow.SERVICE_ERR_NOT_FOUND) }
-        provide { marrow.SimHost(host) } {
-            assert advances(mut s, true) == 2u64 && !s.farm.deadlines.online
-            assert s.farm.due[0u64] == a.id && s.farm.due[1u64] == b.id
-            assert advances(mut s, true) == 0u64
-            assert advances(mut s, true) == 0u64
-            assert advances(mut s, true) == 1u64 && s.farm.due[0u64] == later.id
-        }
-    }
-}
-
-test "emptying, refilling, and unloading coalesce into a single cancellation" {
+test "local calendar orders a backlog across the scan cap without losing a cancellation" {
     let host = marrow.sim_new()
     defer marrow.sim_close(move host)
     let s = server_new()
-    let p = test_spot(0i32)
-    let _ = s.seen.insert(p.chunk())
-    let b = s.farm.add(p, grain(3u32), 0i32)
-    service_setup(host, 1u8)
-    fixture_reply(host, 500u64, [b.id])
-    provide { marrow.SimHost(host) } {
-        assert advances(mut s, true) == 1u64 && s.farm.deadlines.online
-        b.food = empty()
-        s.farm.store(b)
-        b.food = grain(7u32)
-        s.farm.store(b)
-        assert deadline(s.farm.active, b.id) == 2u64
-        unload(mut s, p.chunk())
-        assert s.farm.deadlines.changes.len() == 1u64 && s.farm.deadlines.changes[0u64].next == 0u64
-        for i in 0u64..500u64 { assert advances(mut s, true) == 0u64 }
-        assert s.farm.deadlines.online && s.farm.deadlines.ready == 0u64
-        assert load(mut s, p.chunk())
-        assert s.farm.active.entries.is_empty()
-        s.levels[1u64] = 7u32
-        marrow.sim_container_set_owner(host, marrow.published_owner_key_for_mod_id("animal-feeding-trough"))
-        marrow.sim_set_chunk_loaded(host, p.dim, p.chunk().cx, p.chunk().cz, true)
-        marrow.WorldWrite.set_block(p.dim, p.x, p.y, p.z, 7u32)
-        arrivals(mut s)
-        let .Some(fresh) = s.farm.find(p) else { assert false; return }
-        assert fresh.id != b.id && fresh.food == grain(7u32)
-        fixture_reply(host, 1001u64, [fresh.id])
-        assert advances(mut s, true) == 1u64 && s.farm.deadlines.online
-        assert s.farm.due[0u64] == fresh.id && deadline(s.farm.active, fresh.id) == 512u64
-    }
-}
-
-test "the provider orders a backlog across the scan cap without losing a cancellation" {
-    let host = marrow.sim_new()
-    defer marrow.sim_close(move host)
-    let s = server_new()
-    let a = [0u64; 32]
-    let b = [0u64; 32]
     for i in 0u64..66u64 {
         let p = test_spot(i.to_i32() * 5i32)
         let _ = s.seen.insert(p.chunk())
-        let row = s.farm.add(p, grain(4u32), 0i32)
-        if i >= 34u64 { a[65u64 - i] = row.id }
-        if i > 0u64 && i <= 32u64 { b[i - 1u64] = row.id }
+        let _ = s.farm.add(p, grain(4u32), 0i32)
     }
+    service_setup(host)
     provide { marrow.SimHost(host) } {
-        service_setup(host, 66u8)
-        fixture_reply(host, 500u64, a)
-        assert advances(mut s, true) == 32u64 && s.farm.deadlines.online
-        assert s.farm.due[0u64] == 66u64 && s.farm.deadlines.ready == 34u64
-        s.farm.forget(test_spot(0i32))
-        assert s.farm.deadlines.ready == 33u64
-        service_setup(host, 33u8)
-        fixture_reply(host, 501u64, b)
-        assert advances(mut s, true) == 32u64 && s.farm.deadlines.online
-        assert s.farm.deadlines.ready == 1u64
-        service_setup(host, 32u8)
-        fixture_reply(host, 502u64, [34u64])
-        assert advances(mut s, true) == 1u64 && s.farm.deadlines.online
-        assert s.farm.due[0u64] == 34u64 && s.farm.deadlines.ready == 0u64
-        service_setup(host, 1u8)
-        for i in 0u64..7u64 { assert advances(mut s, true) == 0u64 }
-        fixture_reply(host, 510u64, a)
-        assert advances(mut s, true) == 32u64 && s.farm.deadlines.online
-    }
-}
-
-test "unrepresentable absolute deadlines fall back without a wrapped or early wake" {
-    let host = marrow.sim_new()
-    defer marrow.sim_close(move host)
-    let s = server_new()
-    let p = test_spot(3i32)
-    let _ = s.seen.insert(p.chunk())
-    let row = s.farm.add(p, grain(1u32), 0i32)
-    assert provider_tick(std.u64.MAX, 1u64) == .Some(std.u64.MAX)
-    assert provider_tick(std.u64.MAX, 2u64) is .None
-    assert provider_tick(0u64, 0u64) is .None
-    s.probed = true
-    connect(mut s.farm, std.u64.MAX)
-    provide { marrow.SimHost(host) } {
-        assert advances(mut s, true) == 0u64 && !s.farm.deadlines.online
-        assert advances(mut s, true) == 0u64
-        assert advances(mut s, true) == 0u64
-        assert advances(mut s, true) == 1u64 && s.farm.due[0u64] == row.id
-        assert advances(mut s, true) == 0u64
+        assert advances(mut s, true) == 32u64
+        let after_probe = bus_calls(host)
+        s.farm.forget(test_spot(65i32 * 5i32))
+        assert advances(mut s, true) == 32u64
+        assert advances(mut s, true) == 1u64
+        assert bus_calls(host) == after_probe
     }
 }

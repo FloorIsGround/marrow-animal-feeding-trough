@@ -1,0 +1,312 @@
+namespace animal_feeding_trough
+
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 FloorIsGround
+//
+// Self-contained Pulse v0.3.0 (`op13..op15`) FactorySubgraph bridge for unloaded
+// Feeding Troughs. Allows unloaded item conduits/hoppers (e.g. `pulse-vanilla`)
+// to refill parked troughs across chunk seams with strict single-item conservation
+// and zero-duplication `CLAIM_ONLY | DETACH` break guards.
+
+priv const PROTO_VERSION: u16 = 1u16
+priv const OP_PING_STATUS: u16 = 1u16
+priv const OP_FACTORY_SUBGRAPH_UPSERT: u16 = 13u16
+priv const OP_FACTORY_SUBGRAPH_SETTLE: u16 = 14u16
+priv const OP_FACTORY_SUBGRAPH_REMOVE: u16 = 15u16
+
+priv const STATUS_OK: u16 = 0u16
+priv const FEAT_TYPED_FACTORY_ISLANDS: u16 = 1u16 << 7u16
+
+priv const ISLAND_FLAG_OFFSCREEN_ELIGIBLE: u16 = 1u16 << 0u16
+priv const SETTLE_FLAG_RESPECT_FREEZE: u16 = 1u16 << 0u16
+priv const SETTLE_FLAG_DETACH: u16 = 1u16 << 1u16
+priv const SETTLE_FLAG_CLAIM_ONLY: u16 = 1u16 << 2u16
+priv const RESP_FLAG_COMPLETED: u8 = 1u8 << 0u8
+
+priv const DOMAIN_ITEM: u8 = 0u8
+priv const SLOT_STORAGE: u8 = 0u8
+priv const NODE_ENABLED: u8 = 1u8 << 0u8
+priv const FILTER_NONE: u8 = 0u8
+priv const FILTER_WHITELIST: u8 = 1u8
+priv const PORT_RECEIVE: u8 = 1u8 << 1u8
+
+priv const MAX_OFFSCREEN_TICKS: u64 = 172_800u64
+priv const MAX_SETTLE_EVENTS: u32 = 65_536u32
+priv const TROUGH_NODE_ID: u64 = 1u64
+
+@derive(Copy, Eq)
+pub struct ParkedTrough {
+    pub id: u64
+    pub rev: u64
+    pub at: Spot
+    pub init_food: Stack
+    pub max_stack: u32
+}
+
+pub struct TroughFactory {
+    pub probed: bool
+    pub enabled: bool
+    pub svc: u64
+    pub next_id: u64
+    pub parked: Map<Spot, ParkedTrough>
+}
+
+priv fn trough_factory_new() -> TroughFactory {
+    TroughFactory {
+        probed: false,
+        enabled: false,
+        svc: 0u64,
+        next_id: 1u64,
+        parked: Map.new<Spot, ParkedTrough>(),
+    }
+}
+
+priv fn standard_64_foods() -> [u64; 28] {
+    [
+        std.hash.xxh64("minecraft:wheat", 0u64),
+        std.hash.xxh64("minecraft:carrot", 0u64),
+        std.hash.xxh64("minecraft:potato", 0u64),
+        std.hash.xxh64("minecraft:beetroot", 0u64),
+        std.hash.xxh64("minecraft:wheat_seeds", 0u64),
+        std.hash.xxh64("minecraft:pumpkin_seeds", 0u64),
+        std.hash.xxh64("minecraft:melon_seeds", 0u64),
+        std.hash.xxh64("minecraft:beetroot_seeds", 0u64),
+        std.hash.xxh64("minecraft:torchflower_seeds", 0u64),
+        std.hash.xxh64("minecraft:pitcher_pod", 0u64),
+        std.hash.xxh64("minecraft:dandelion", 0u64),
+        std.hash.xxh64("minecraft:golden_carrot", 0u64),
+        std.hash.xxh64("minecraft:golden_apple", 0u64),
+        std.hash.xxh64("minecraft:apple", 0u64),
+        std.hash.xxh64("minecraft:seagrass", 0u64),
+        std.hash.xxh64("minecraft:sweet_berries", 0u64),
+        std.hash.xxh64("minecraft:glow_berries", 0u64),
+        std.hash.xxh64("minecraft:bamboo", 0u64),
+        std.hash.xxh64("minecraft:crimson_fungus", 0u64),
+        std.hash.xxh64("minecraft:warped_fungus", 0u64),
+        std.hash.xxh64("minecraft:hay_block", 0u64),
+        std.hash.xxh64("minecraft:cactus", 0u64),
+        std.hash.xxh64("minecraft:slime_ball", 0u64),
+        std.hash.xxh64("minecraft:cod", 0u64),
+        std.hash.xxh64("minecraft:salmon", 0u64),
+        std.hash.xxh64("minecraft:kelp", 0u64),
+        std.hash.xxh64("minecraft:sugar", 0u64),
+        std.hash.xxh64("minecraft:brown_mushroom", 0u64),
+    ]
+}
+
+pub fn TroughFactory.probe(mut tf: TroughFactory) -> bool needs { marrow.Core } {
+    if tf.probed { return tf.enabled }
+    tf.probed = true
+    let .Some(svc) = resolve_wake_service() else { return false }
+    let req: [u8; 4] = [1u8, 0u8, 0u8, 0u8]
+    let resp: [u8; 24] = [0u8; 24]
+    let n = marrow.Core.service_call(svc, OP_PING_STATUS, req, mut resp)
+    if n < 24i64 || wire.get_u16_le(resp, 0u64) != PROTO_VERSION
+        || wire.get_u16_le(resp, 2u64) != STATUS_OK {
+        return false
+    }
+    let feats = wire.get_u16_le(resp, 10u64)
+    if (feats & FEAT_TYPED_FACTORY_ISLANDS) == 0u16 { return false }
+    tf.svc = svc
+    tf.enabled = true
+    true
+}
+
+priv fn encode_trough_upsert(id: u64, rev: u64, p: Spot, food: Stack, max_stack: u32) -> Vec<u8> {
+    let locked = food.count > 0u32
+    let foods = standard_64_foods()
+    let filter_len: u64 = if locked { 0u64 } else { foods.len() }
+    let filter_mode: u8 = if locked { FILTER_NONE } else { FILTER_WHITELIST }
+    // Header(28) + 1 Node(20) + 1 Slot(48) + 6 Ports(6 * (60 + filter_len * 8))
+    let total: u64 = 28u64 + 20u64 + 48u64 + 6u64 * (60u64 + filter_len * 8u64)
+    let out = Vec.filled<u8>(total, 0u8)
+    let s = out.view_of_mut()
+
+    wire.put_u16_le(mut s, 0u64, PROTO_VERSION)
+    wire.put_u16_le(mut s, 2u64, ISLAND_FLAG_OFFSCREEN_ELIGIBLE)
+    wire.put_u64_le(mut s, 4u64, id)
+    wire.put_u64_le(mut s, 12u64, rev)
+    wire.put_u16_le(mut s, 20u64, 1u16) // 1 node
+    wire.put_u16_le(mut s, 22u64, 0u16) // 0 internal edges
+    wire.put_u16_le(mut s, 24u64, 6u16) // 6 physical receive faces
+
+    // Node 0
+    let pos: u64 = 28u64
+    wire.put_u64_le(mut s, pos, TROUGH_NODE_ID)
+    wire.put_u32_le(mut s, pos + 8u64, 0u32)
+    s[pos + 12u64] = NODE_ENABLED
+    wire.put_u16_le(mut s, pos + 14u64, 1u16) // 1 slot
+    wire.put_u16_le(mut s, pos + 16u64, 0u16) // 0 rules
+    pos += 20u64
+
+    // Slot 0
+    wire.put_u16_le(mut s, pos, 0u16)
+    s[pos + 2u64] = SLOT_STORAGE
+    s[pos + 3u64] = DOMAIN_ITEM
+    wire.put_u32_le(mut s, pos + 4u64, if locked { food.meta } else { 0u32 })
+    wire.put_u64_le(mut s, pos + 8u64, if locked { food.hash } else { 0u64 })
+    wire.put_u64_le(mut s, pos + 16u64, food.count.to_u64())
+    wire.put_u64_le(mut s, pos + 24u64, max_stack.to_u64())
+    wire.put_u64_le(mut s, pos + 32u64, if locked { food.hash } else { 0u64 })
+    wire.put_u32_le(mut s, pos + 40u64, if locked { food.meta } else { 0u32 })
+    pos += 48u64
+
+    // 6 physical RECEIVE ports
+    for face in 0u8..6u8 {
+        wire.put_u64_le(mut s, pos, TROUGH_NODE_ID)
+        wire.put_i32_le(mut s, pos + 8u64, p.dim)
+        wire.put_i32_le(mut s, pos + 12u64, p.x)
+        wire.put_i32_le(mut s, pos + 16u64, p.y)
+        wire.put_i32_le(mut s, pos + 20u64, p.z)
+        wire.put_u64_le(mut s, pos + 24u64, max_stack.to_u64())
+        wire.put_u64_le(mut s, pos + 32u64, 1u64) // slot 0 mask
+        wire.put_u32_le(mut s, pos + 40u64, 1u32) // interval_ticks
+        wire.put_u32_le(mut s, pos + 44u64, 0u32) // phase_ticks
+        wire.put_i32_le(mut s, pos + 48u64, 0i32) // priority
+        s[pos + 52u64] = face
+        s[pos + 53u64] = PORT_RECEIVE
+        s[pos + 54u64] = DOMAIN_ITEM
+        s[pos + 55u64] = filter_mode
+        s[pos + 56u64] = filter_len.to_u8()
+        pos += 60u64
+        for ki in 0u64..filter_len {
+            wire.put_u64_le(mut s, pos, foods[ki])
+            pos += 8u64
+        }
+    }
+    move out
+}
+
+priv fn remove_subgraph_remote(svc: u64, id: u64) needs { marrow.Core } {
+    if svc == 0u64 { return }
+    let req: [u8; 16] = [0u8; 16]
+    wire.put_u16_le(mut req, 0u64, PROTO_VERSION)
+    wire.put_u16_le(mut req, 2u64, 0u16)
+    wire.put_u64_le(mut req, 4u64, id)
+    let resp: [u8; 8] = [0u8; 8]
+    let _ = marrow.Core.service_call(svc, OP_FACTORY_SUBGRAPH_REMOVE, req, mut resp)
+}
+
+priv fn decode_trough_settle(src: [u8], parked: ParkedTrough, claim_only: bool) -> Option<Stack> {
+    if src.len() < 48u64 || wire.get_u16_le(src, 0u64) != PROTO_VERSION { return .None }
+    if wire.get_u16_le(src, 2u64) != STATUS_OK { return .None }
+    let node_count = wire.get_u16_le(src, 4u64).to_u64()
+    let delta_count = wire.get_u16_le(src, 6u64).to_u64()
+    let phase_count = wire.get_u16_le(src, 8u64).to_u64()
+    let sflags = src[10u64]
+    if !claim_only && (sflags & RESP_FLAG_COMPLETED) == 0u8 { return .None }
+    if node_count != 1u64 || phase_count != 0u64 { return .None }
+
+    let pos: u64 = 48u64
+    if delta_count > (src.len() - pos) / 24u64 { return .None }
+    let delta_off = pos
+    pos += delta_count * 24u64
+
+    if src.len() - pos < 16u64 { return .None }
+    let nid = wire.get_u64_le(src, pos)
+    let sc = wire.get_u16_le(src, pos + 12u64).to_u64()
+    let rc = wire.get_u16_le(src, pos + 14u64).to_u64()
+    pos += 16u64
+    if nid != TROUGH_NODE_ID || sc != 1u64 || rc != 0u64 || src.len() - pos != 24u64 { return .None }
+
+    let slot_id = wire.get_u16_le(src, pos)
+    let domain = src[pos + 2u64]
+    let meta = wire.get_u32_le(src, pos + 4u64)
+    let key = wire.get_u64_le(src, pos + 8u64)
+    let amount = wire.get_u64_le(src, pos + 16u64)
+    if slot_id != 0u16 || domain != DOMAIN_ITEM { return .None }
+
+    let init_count = parked.init_food.count.to_u64()
+    if amount < init_count || amount > parked.max_stack.to_u64() { return .None }
+    if amount == init_count { return .Some(parked.init_food) }
+    if key == 0u64 { return .None }
+    if init_count > 0u64 && (key != parked.init_food.hash || meta != parked.init_food.meta) {
+        return .None
+    }
+
+    // Strict single-item conservation: slot gain must exactly match `port_deltas` net_delta.
+    let gained = (amount - init_count).to_i64()
+    let net_delta: i64 = 0i64
+    for di in 0u64..delta_count {
+        let doff = delta_off + di * 24u64
+        if src[doff] == DOMAIN_ITEM
+            && wire.get_u32_le(src, doff + 4u64) == meta
+            && wire.get_u64_le(src, doff + 8u64) == key {
+            net_delta = wire.get_u64_le(src, doff + 16u64).to_i64()
+            break
+        }
+    }
+    if net_delta != gained { return .None }
+    let next = Stack { hash: key, meta, count: amount.to_u32() }
+    if !next.valid() { return .None }
+    .Some(next)
+}
+
+pub fn TroughFactory.park(mut tf: TroughFactory, p: Spot, food: Stack) needs { marrow.Core, marrow.WorldRead } {
+    if !tf.probe() { return }
+    if tf.parked.contains(p) { return }
+    let max_stack: u32 = 64u32
+    if food.count > 0u32 {
+        let .Some(det) = marrow.WorldRead.item_details_for(food.hash, food.meta) else { return }
+        if det.max_stack <= food.count || det.max_stack == 0u32 { return }
+        max_stack = det.max_stack
+    }
+    let id = tf.next_id
+    tf.next_id += 1u64
+    let req = encode_trough_upsert(id, 1u64, p, food, max_stack)
+    let resp: [u8; 32] = [0u8; 32]
+    let n = marrow.Core.service_call(tf.svc, OP_FACTORY_SUBGRAPH_UPSERT, req.view_of(), mut resp)
+    if n != 20i64 || wire.get_u16_le(resp, 0u64) != PROTO_VERSION
+        || wire.get_u16_le(resp, 2u64) != STATUS_OK {
+        remove_subgraph_remote(tf.svc, id)
+        return
+    }
+    let _ = tf.parked.insert(p, ParkedTrough { id, rev: 1u64, at: p, init_food: food, max_stack })
+}
+
+pub fn TroughFactory.settle(
+    mut tf: TroughFactory,
+    p: Spot,
+    detach: bool,
+    claim_only: bool,
+) -> Option<Stack> needs { marrow.Core } {
+    let .Some(parked) = tf.parked.remove(p) else { return .None }
+    if !tf.enabled || tf.svc == 0u64 { return .None }
+    let flags: u16 = SETTLE_FLAG_RESPECT_FREEZE
+    if detach { flags |= SETTLE_FLAG_DETACH }
+    if claim_only { flags |= SETTLE_FLAG_CLAIM_ONLY }
+    let req: [u8; 32] = [0u8; 32]
+    wire.put_u16_le(mut req, 0u64, PROTO_VERSION)
+    wire.put_u16_le(mut req, 2u64, flags)
+    wire.put_u64_le(mut req, 4u64, parked.id)
+    wire.put_u64_le(mut req, 12u64, if claim_only { 0u64 } else { MAX_OFFSCREEN_TICKS })
+    wire.put_u32_le(mut req, 20u64, if claim_only { 0u32 } else { MAX_SETTLE_EVENTS })
+    wire.put_u64_le(mut req, 24u64, parked.rev)
+
+    let resp = [0u8; 1024]
+    let n = marrow.Core.service_call(tf.svc, OP_FACTORY_SUBGRAPH_SETTLE, req, mut resp)
+    if n < 48i64 || n > 1024i64 {
+        remove_subgraph_remote(tf.svc, parked.id)
+        return .None
+    }
+    let .Some(after) = decode_trough_settle(resp[0u64..n.to_u64()], parked, claim_only) else {
+        remove_subgraph_remote(tf.svc, parked.id)
+        return .None
+    }
+    if !detach {
+        let updated = parked
+        updated.init_food = after
+        let _ = tf.parked.insert(p, updated)
+    }
+    if after == parked.init_food { return .None }
+    .Some(after)
+}
+
+pub fn TroughFactory.discard_all(mut tf: TroughFactory) needs { marrow.Core } {
+    let keys = tf.parked.keys()
+    for i in 0u64..keys.len() {
+        if tf.parked.remove(keys[i]) is .Some(parked) {
+            remove_subgraph_remote(tf.svc, parked.id)
+        }
+    }
+}

@@ -6,6 +6,7 @@ priv const ACTIVATION_RETRIES: u8 = 20u8
 
 priv struct Server {
     priv farm: Farm
+    priv factory: TroughFactory
     priv probed: bool
     priv hosted_wake: bool
     priv census: Census
@@ -25,7 +26,7 @@ priv struct Server {
 
 priv fn server_new() -> Server {
     Server {
-        farm: Farm.new(), probed: false, hosted_wake: false, census: census_new(), orbs: Vec.new<Watch>(),
+        farm: Farm.new(), factory: trough_factory_new(), probed: false, hosted_wake: false, census: census_new(), orbs: Vec.new<Watch>(),
         viewers: Vec.new<Viewer>(), session: 0u64, seen: Set.new<ChunkKey>(), arrivals: Set.new<ChunkKey>(),
         retry_reads: Set.new<ChunkKey>(), pending: Map.new<Spot, u8>(), paint: Set.new<Spot>(), levels: [0u32; 5],
         cursor: 0u64, reset: 0u64, ticks: 0u64,
@@ -60,13 +61,19 @@ priv fn state_at(p: Spot) -> u32 needs { marrow.WorldRead } {
     cell[0u64]
 }
 
-priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.WorldWrite, marrow.Save } {
+priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.Core, marrow.WorldWrite, marrow.Save } {
     if s.seen.contains(c) { return true }
     if s.farm.dirty.contains(c) {
         // A failed save keeps its drained rows in memory but cancels all work.
         let kept = s.farm.positions(c)
         for i in 0u64..kept.len() {
             if s.farm.find(kept[i]) is .Some(b) {
+                if s.factory.settle(b.at, true, false) is .Some(updated) {
+                    let next = b
+                    next.food = updated
+                    s.farm.store(next)
+                    let _ = s.paint.insert(b.at)
+                }
                 let _ = s.pending.insert(b.at, ACTIVATION_RETRIES)
             }
         }
@@ -75,7 +82,13 @@ priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.WorldWrite, marr
         for i in 0u64..entries.len() {
             let row = entries[i]
             if row.loose { s.farm.spills.push(row); continue }
-            let _ = register_basin(mut s.farm, row.at, row.food, row.xp, false)
+            let food = row.food
+            if s.factory.settle(row.at, true, false) is .Some(updated) {
+                food = updated
+                let _ = s.farm.dirty.insert(c)
+                let _ = s.paint.insert(row.at)
+            }
+            let _ = register_basin(mut s.farm, row.at, food, row.xp, false)
             let _ = s.pending.insert(row.at, ACTIVATION_RETRIES)
         }
     }
@@ -101,7 +114,7 @@ priv fn save_dirty(mut s: Server) needs { marrow.Core, marrow.WorldRead, marrow.
     }
 }
 
-priv fn activate(mut s: Server, p: Spot) -> bool needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+priv fn activate(mut s: Server, p: Spot) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let c = p.chunk()
     if !marrow.WorldRead.is_loaded(c.dim, c.cx, c.cz) { return false }
     let state = state_at(p)
@@ -210,11 +223,47 @@ priv fn paint(mut s: Server) needs { marrow.WorldRead, marrow.WorldWrite } {
     s.paint.clear()
 }
 
+priv fn checkpoint_parked(mut s: Server) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    if s.factory.parked.is_empty() { return }
+    let spots = s.factory.parked.keys()
+    let updated_chunks = Map.new<ChunkKey, Vec<(Spot, Stack)>>()
+    for i in 0u64..spots.len() {
+        let p = spots[i]
+        if s.factory.settle(p, false, false) is .Some(food) {
+            let c = p.chunk()
+            let list = updated_chunks.remove(c) ?? Vec.new<(Spot, Stack)>()
+            list.push((p, food))
+            let _ = updated_chunks.insert(c, move list)
+        }
+    }
+    let chunks = updated_chunks.keys()
+    for ci in 0u64..chunks.len() {
+        let c = chunks[ci]
+        let .Some(edits) = updated_chunks.remove(c) else { continue }
+        let .Some(rows) = read_chunk(c) else { continue }
+        let changed = false
+        for ri in 0u64..rows.len() {
+            if rows[ri].loose { continue }
+            for ei in 0u64..edits.len() {
+                if rows[ri].at == edits[ei].0 {
+                    rows[ri].food = edits[ei].1
+                    changed = true
+                    break
+                }
+            }
+        }
+        if changed {
+            let _ = save_rows(c, rows.view_of())
+        }
+    }
+}
+
 pub fn on_world_load() needs { marrow.Core } {
     // Persistent chunk load callbacks can precede WorldLoad on a dedicated
     // server. Keep those addresses through the reset, never the old rows.
     let .Some(lease) = marrow.state_claim_server<Server>(server_new) else { return }
     defer marrow.state_release<Server>(move lease)
+    lease.value.factory.discard_all()
     let next = server_new()
     next.arrivals = std.mem.replace<Set<ChunkKey>>(mut lease.value.arrivals, Set.new<ChunkKey>())
     lease.value = move next
@@ -225,6 +274,7 @@ pub fn on_world_save() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite,
     defer marrow.state_release<Server>(move lease)
     drain(mut lease.value)
     save_dirty(mut lease.value)
+    checkpoint_parked(mut lease.value)
 }
 
 pub fn on_shutdown() needs { marrow.Core } {
@@ -267,8 +317,10 @@ priv fn unload(mut s: Server, c: ChunkKey) needs { marrow.Core, marrow.WorldRead
         let p = list[i]
         let _ = s.paint.remove(p)
         unpublish(p)
-        if saved { s.farm.forget(p) }
-        else if s.farm.find(p) is .Some(old) {
+        if saved {
+            if s.farm.find(p) is .Some(row) { s.factory.park(p, row.food) }
+            s.farm.forget(p)
+        } else if s.farm.find(p) is .Some(old) {
             let b = old
             set_deadline(mut s.farm, b, 0u64)
             b.seq = 0u64
@@ -293,17 +345,19 @@ pub fn on_block_place() needs { marrow.Core } {
     let _ = lease.value.pending.insert(Spot { dim: ev.dim, x: ev.x, y: ev.y, z: ev.z }, ACTIVATION_RETRIES)
 }
 
-priv fn broken(mut s: Server, p: Spot) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+priv fn broken(mut s: Server, p: Spot) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let claimed = s.factory.settle(p, true, true)
     drain(mut s)
     if !load(mut s, p.chunk()) { return }
     let _ = s.pending.remove(p)
     let _ = s.paint.remove(p)
     let .Some(b) = s.farm.find(p) else { return }
+    let food = claimed ?? b.food
     dismiss_at(mut s, b.id)
     unpublish(p)
     s.farm.forget(p)
     let _ = s.farm.dirty.insert(p.chunk())
-    deliver_or_retain(mut s.farm, SavedRow { at: p, food: b.food, xp: b.xp, loose: true })
+    deliver_or_retain(mut s.farm, SavedRow { at: p, food, xp: b.xp, loose: true })
 }
 
 pub fn on_block_break_committed(ev: marrow.BlockBreakCommittedEvent)

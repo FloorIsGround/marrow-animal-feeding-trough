@@ -28,23 +28,7 @@ priv fn patch_for(meta: u32) -> Option<Vec<u8>> needs { marrow.WorldRead } {
     .Some(move data)
 }
 
-priv fn encode_chunk(f: Farm, c: ChunkKey) -> Option<Vec<u8>> needs { marrow.WorldRead } {
-    let list = f.positions(c)
-    let rows = Vec.with_capacity<SavedRow>(list.len())
-    for i in 0u64..list.len() {
-        let .Some(b) = f.find(list[i]) else { return .None }
-        rows.push(SavedRow { at: b.at, food: b.food, xp: b.xp, loose: false })
-    }
-    for i in 0u64..f.spills.len() {
-        if f.spills[i].at.chunk() == c { rows.push(f.spills[i]) }
-    }
-    // An interruption cannot leave a carried item locked in a dead session.
-    // Store a recoverable drop, without a player identifier or session token.
-    let sessions = f.held.keys_view()
-    for i in 0u64..sessions.len() {
-        let row = try { f.held.get(sessions[i])? } catch { std.NotFound { .. } => return .None }
-        if row.at.chunk() == c { rows.push(row) }
-    }
+priv fn encode_rows(c: ChunkKey, rows: [SavedRow]) -> Option<Vec<u8>> needs { marrow.WorldRead } {
     if rows.len() > (MAX_FRAME - CHUNK_HEADER) / ROW_HEADER { return .None }
     let raw = Vec.filled<u8>(CHUNK_HEADER, 0u8)
     wire.put_i32_le(mut raw, 0u64, c.dim)
@@ -69,6 +53,31 @@ priv fn encode_chunk(f: Farm, c: ChunkKey) -> Option<Vec<u8>> needs { marrow.Wor
         raw.append_move(move payload)
     }
     .Some(save.encode_blob(SCHEMA, 1u32, raw.view_of(), false))
+}
+
+priv fn save_rows(c: ChunkKey, rows: [SavedRow]) -> bool needs { marrow.WorldRead, marrow.Save } {
+    let .Some(frame) = encode_rows(c, rows) else { return false }
+    marrow.Save.save_blob(blob_key(c), frame.view_of())
+}
+
+priv fn encode_chunk(f: Farm, c: ChunkKey) -> Option<Vec<u8>> needs { marrow.WorldRead } {
+    let list = f.positions(c)
+    let rows = Vec.with_capacity<SavedRow>(list.len())
+    for i in 0u64..list.len() {
+        let .Some(b) = f.find(list[i]) else { return .None }
+        rows.push(SavedRow { at: b.at, food: b.food, xp: b.xp, loose: false })
+    }
+    for i in 0u64..f.spills.len() {
+        if f.spills[i].at.chunk() == c { rows.push(f.spills[i]) }
+    }
+    // An interruption cannot leave a carried item locked in a dead session.
+    // Store a recoverable drop, without a player identifier or session token.
+    let sessions = f.held.keys_view()
+    for i in 0u64..sessions.len() {
+        let row = try { f.held.get(sessions[i])? } catch { std.NotFound { .. } => return .None }
+        if row.at.chunk() == c { rows.push(row) }
+    }
+    encode_rows(c, rows.view_of())
 }
 
 priv fn decode_chunk(c: ChunkKey, bytes: [u8]) -> Option<Vec<SavedRow>> needs { marrow.WorldWrite } {

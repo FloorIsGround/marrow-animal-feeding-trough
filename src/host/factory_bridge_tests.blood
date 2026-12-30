@@ -1,0 +1,51 @@
+namespace animal_feeding_trough
+
+test "trough factory bridge parks, settles exact item delta, and rejects unbacked gain" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let svc = marrow.service_hash(WAKE_TOKEN)
+    let pong = [0u8; 24]
+    pong[0u64] = 1u8
+    wire.put_u16_le(mut pong, 10u64, 0x0083u16)
+    let upsert_ack = [0u8; 20]
+    upsert_ack[0u64] = 1u8
+    wire.put_u64_le(mut upsert_ack, 4u64, 100u64)
+    wire.put_u32_le(mut upsert_ack, 12u64, 1u32)
+    wire.put_u16_le(mut upsert_ack, 16u64, 1u16)
+    marrow.sim_register_service_reply(host, svc, OP_PING_STATUS, pong)
+    marrow.sim_register_service_reply(host, svc, OP_FACTORY_SUBGRAPH_UPSERT, upsert_ack)
+    marrow.sim_register_service_reply(host, svc, OP_FACTORY_SUBGRAPH_REMOVE, [1u8, 0u8, 0u8, 0u8])
+
+    let wheat = std.hash.xxh64("minecraft:wheat", 0u64)
+    let p = test_spot(0i32)
+
+    let settle_ok = [0u8; 112]
+    wire.put_u16_le(mut settle_ok, 0u64, 1u16)
+    wire.put_u16_le(mut settle_ok, 4u64, 1u16)
+    wire.put_u16_le(mut settle_ok, 6u64, 1u16)
+    settle_ok[10u64] = RESP_FLAG_COMPLETED
+    settle_ok[48u64] = DOMAIN_ITEM
+    wire.put_u64_le(mut settle_ok, 56u64, wheat)
+    wire.put_u64_le(mut settle_ok, 64u64, 12u64)
+    wire.put_u64_le(mut settle_ok, 72u64, TROUGH_NODE_ID)
+    wire.put_u16_le(mut settle_ok, 84u64, 1u16)
+    wire.put_u16_le(mut settle_ok, 88u64, 0u16)
+    settle_ok[90u64] = DOMAIN_ITEM
+    wire.put_u64_le(mut settle_ok, 96u64, wheat)
+    wire.put_u64_le(mut settle_ok, 104u64, 12u64)
+    marrow.sim_register_service_reply(host, svc, OP_FACTORY_SUBGRAPH_SETTLE, settle_ok)
+
+    provide { marrow.SimHost(host) } {
+        let tf = trough_factory_new()
+        tf.park(p, empty())
+        assert tf.enabled && tf.parked.contains(p)
+        let got = tf.settle(p, true, false)
+        assert got == .Some(Stack { hash: wheat, meta: 0u32, count: 12u32 })
+        assert !tf.parked.contains(p)
+
+        wire.put_u64_le(mut settle_ok, 64u64, 11u64)
+        marrow.sim_register_service_reply(host, svc, OP_FACTORY_SUBGRAPH_SETTLE, settle_ok)
+        tf.park(p, empty())
+        assert tf.settle(p, true, false) is .None
+    }
+}

@@ -7,7 +7,7 @@ Version **0.1.2** targets [Fabric 1.1.0+1.20.1](https://www.curseforge.com/minec
 <!-- release-gallery -->
 ![Two adult cows enter love mode after eating wheat at the trough.](docs/media/hearts.png)
 
-[Download 0.1.3](https://github.com/FloorIsGround/marrow-animal-feeding-trough/releases/tag/v0.1.3) · Install on both client and server · [Release checks](release/README.md)
+[Download 0.1.4](https://github.com/FloorIsGround/marrow-animal-feeding-trough/releases/tag/v0.1.4) · Install on both client and server · [Release checks](release/README.md)
 
 <details>
 <summary>More gameplay screenshots</summary>

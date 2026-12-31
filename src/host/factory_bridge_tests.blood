@@ -49,3 +49,59 @@ test "trough factory bridge parks, settles exact item delta, and rejects unbacke
         assert tf.settle(p, true, false) is .None
     }
 }
+
+test "empty parked trough uses FILTER_NONE for modded and vanilla foods and splits overflow safely" {
+    let p = test_spot(2i32)
+    let frame = encode_trough_upsert(7u64, 1u64, p, empty(), 64u32)
+    // Header(28) + Node(20) + Slot(48) + 6 * Port(60) = 456 bytes, all FILTER_NONE (0)
+    assert frame.len() == 456u64
+    for face in 0u64..6u64 {
+        let base = 96u64 + face * 60u64
+        assert frame[base + 55u64] == FILTER_NONE
+        assert frame[base + 56u64] == 0u8
+    }
+
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let svc = marrow.service_hash(WAKE_TOKEN)
+    let pong = [0u8; 24]
+    pong[0u64] = 1u8
+    wire.put_u16_le(mut pong, 10u64, 0x0083u16)
+    let upsert_ack = [0u8; 20]
+    upsert_ack[0u64] = 1u8
+    wire.put_u64_le(mut upsert_ack, 4u64, 101u64)
+    wire.put_u32_le(mut upsert_ack, 12u64, 1u32)
+    wire.put_u16_le(mut upsert_ack, 16u64, 1u16)
+    marrow.sim_register_service_reply(host, svc, OP_PING_STATUS, pong)
+    marrow.sim_register_service_reply(host, svc, OP_FACTORY_SUBGRAPH_UPSERT, upsert_ack)
+    marrow.sim_register_service_reply(host, svc, OP_FACTORY_SUBGRAPH_REMOVE, [1u8, 0u8, 0u8, 0u8])
+
+    let modded_food = std.hash.xxh64("farmersdelight:cabbage", 0u64)
+    let settle_modded = [0u8; 112]
+    wire.put_u16_le(mut settle_modded, 0u64, 1u16)
+    wire.put_u16_le(mut settle_modded, 4u64, 1u16)
+    wire.put_u16_le(mut settle_modded, 6u64, 1u16)
+    settle_modded[10u64] = RESP_FLAG_COMPLETED
+    settle_modded[48u64] = DOMAIN_ITEM
+    wire.put_u64_le(mut settle_modded, 56u64, modded_food)
+    wire.put_u64_le(mut settle_modded, 64u64, 20u64)
+    wire.put_u64_le(mut settle_modded, 72u64, TROUGH_NODE_ID)
+    wire.put_u16_le(mut settle_modded, 84u64, 1u16)
+    wire.put_u16_le(mut settle_modded, 88u64, 0u16)
+    settle_modded[90u64] = DOMAIN_ITEM
+    wire.put_u64_le(mut settle_modded, 96u64, modded_food)
+    wire.put_u64_le(mut settle_modded, 104u64, 20u64)
+    marrow.sim_register_service_reply(host, svc, OP_FACTORY_SUBGRAPH_SETTLE, settle_modded)
+    marrow.sim_set_item_details_for(host, modded_food, 0u32,
+        marrow.sim_item_details_new(16u32, 0u32, 0u32, 0u64, 0u32, "Cabbage", "", [], [], "", "", []))
+
+    provide { marrow.SimHost(host) } {
+        let tf = trough_factory_new()
+        tf.park(p, empty())
+        let .Some(settled) = tf.settle(p, true, false) else { assert false; return }
+        assert settled == Stack { hash: modded_food, meta: 0u32, count: 20u32 }
+        let (fit, extra) = clamp_settled_stack(settled)
+        assert fit == Stack { hash: modded_food, meta: 0u32, count: 16u32 }
+        assert extra == Stack { hash: modded_food, meta: 0u32, count: 4u32 }
+    }
+}

@@ -61,7 +61,7 @@ priv fn state_at(p: Spot) -> u32 needs { marrow.WorldRead } {
     cell[0u64]
 }
 
-priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.Core, marrow.WorldWrite, marrow.Save } {
+priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     if s.seen.contains(c) { return true }
     if s.farm.dirty.contains(c) {
         // A failed save keeps its drained rows in memory but cancels all work.
@@ -69,9 +69,13 @@ priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.Core, marrow.Wor
         for i in 0u64..kept.len() {
             if s.farm.find(kept[i]) is .Some(b) {
                 if s.factory.settle(b.at, true, false) is .Some(updated) {
+                    let (fit, extra) = clamp_settled_stack(updated)
                     let next = b
-                    next.food = updated
+                    next.food = fit
                     s.farm.store(next)
+                    if extra.count > 0u32 {
+                        s.farm.spills.push(SavedRow { at: b.at, food: extra, xp: 0i32, loose: true })
+                    }
                     let _ = s.paint.insert(b.at)
                 }
                 let _ = s.pending.insert(b.at, ACTIVATION_RETRIES)
@@ -84,7 +88,11 @@ priv fn load(mut s: Server, c: ChunkKey) -> bool needs { marrow.Core, marrow.Wor
             if row.loose { s.farm.spills.push(row); continue }
             let food = row.food
             if s.factory.settle(row.at, true, false) is .Some(updated) {
-                food = updated
+                let (fit, extra) = clamp_settled_stack(updated)
+                food = fit
+                if extra.count > 0u32 {
+                    s.farm.spills.push(SavedRow { at: row.at, food: extra, xp: 0i32, loose: true })
+                }
                 let _ = s.farm.dirty.insert(c)
                 let _ = s.paint.insert(row.at)
             }
@@ -230,9 +238,14 @@ priv fn checkpoint_parked(mut s: Server) needs { marrow.Core, marrow.WorldRead, 
     for i in 0u64..spots.len() {
         let p = spots[i]
         if s.factory.settle(p, false, false) is .Some(food) {
+            let (fit, extra) = clamp_settled_stack(food)
             let c = p.chunk()
             let list = updated_chunks.remove(c) ?? Vec.new<(Spot, Stack)>()
-            list.push((p, food))
+            list.push((p, fit))
+            if extra.count > 0u32 {
+                s.farm.spills.push(SavedRow { at: p, food: extra, xp: 0i32, loose: true })
+                let _ = s.farm.dirty.insert(c)
+            }
             let _ = updated_chunks.insert(c, move list)
         }
     }
@@ -353,11 +366,15 @@ priv fn broken(mut s: Server, p: Spot) needs { marrow.Core, marrow.WorldRead, ma
     let _ = s.paint.remove(p)
     let .Some(b) = s.farm.find(p) else { return }
     let food = claimed ?? b.food
+    let (fit, extra) = clamp_settled_stack(food)
     dismiss_at(mut s, b.id)
     unpublish(p)
     s.farm.forget(p)
     let _ = s.farm.dirty.insert(p.chunk())
-    deliver_or_retain(mut s.farm, SavedRow { at: p, food, xp: b.xp, loose: true })
+    deliver_or_retain(mut s.farm, SavedRow { at: p, food: fit, xp: b.xp, loose: true })
+    if extra.count > 0u32 {
+        deliver_or_retain(mut s.farm, SavedRow { at: p, food: extra, xp: 0i32, loose: true })
+    }
 }
 
 pub fn on_block_break_committed(ev: marrow.BlockBreakCommittedEvent)

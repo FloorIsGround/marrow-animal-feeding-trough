@@ -34,5 +34,5 @@ pub fn register_content(mut pack: content.ContentPackBuilder) {
 
 /// Records the mounted version once, independently of whether a world is open.
 pub fn on_init() needs { marrow.Core } {
-    marrow.Core.log(.Info, "Feeding Trough 0.1.3 ready")
+    marrow.Core.log(.Info, "Feeding Trough 0.1.4 ready")
 }

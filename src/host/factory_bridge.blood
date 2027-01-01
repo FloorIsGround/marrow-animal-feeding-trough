@@ -229,6 +229,12 @@ pub fn TroughFactory.park(mut tf: TroughFactory, p: Spot, food: Stack) needs { m
     let req = encode_trough_upsert(id, 1u64, p, food, max_stack)
     let resp: [u8; 32] = [0u8; 32]
     let n = marrow.Core.service_call(tf.svc, OP_FACTORY_SUBGRAPH_UPSERT, req.view_of(), mut resp)
+    if n < 0i64 {
+        tf.probed = false
+        tf.enabled = false
+        tf.svc = 0u64
+        return
+    }
     if n != 20i64 || wire.get_u16_le(resp, 0u64) != PROTO_VERSION
         || wire.get_u16_le(resp, 2u64) != STATUS_OK {
         remove_subgraph_remote(tf.svc, id)
@@ -258,6 +264,12 @@ pub fn TroughFactory.settle(
 
     let resp = [0u8; 1024]
     let n = marrow.Core.service_call(tf.svc, OP_FACTORY_SUBGRAPH_SETTLE, req, mut resp)
+    if n < 0i64 {
+        tf.probed = false
+        tf.enabled = false
+        tf.svc = 0u64
+        return .None
+    }
     if n < 48i64 || n > 1024i64 {
         remove_subgraph_remote(tf.svc, parked.id)
         return .None

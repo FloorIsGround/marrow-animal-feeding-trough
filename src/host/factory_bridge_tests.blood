@@ -105,3 +105,59 @@ test "empty parked trough uses FILTER_NONE for modded and vanilla foods and spli
         assert extra == Stack { hash: modded_food, meta: 0u32, count: 4u32 }
     }
 }
+
+test "trough factory bridge resets probe on negative service_call and recovers on hot-reload" {
+    let host = marrow.sim_new()
+    defer marrow.sim_close(move host)
+    let svc = marrow.service_hash(WAKE_TOKEN)
+    let p = test_spot(5i32)
+
+    let pong = [0u8; 24]
+    pong[0u64] = 1u8
+    wire.put_u16_le(mut pong, 10u64, 0x0083u16)
+    let upsert_ack = [0u8; 20]
+    upsert_ack[0u64] = 1u8
+    wire.put_u64_le(mut upsert_ack, 4u64, 102u64)
+    wire.put_u32_le(mut upsert_ack, 12u64, 1u32)
+    marrow.sim_register_service_reply(host, svc, OP_PING_STATUS, pong)
+
+    provide { marrow.SimHost(host) } {
+        let tf = trough_factory_new()
+
+        // Case 1: Quarantine error on op13 upsert resets probe/handle without calling op15 remove.
+        marrow.sim_register_service_error(host, svc, OP_FACTORY_SUBGRAPH_UPSERT, marrow.SERVICE_ERR_TRAPPED)
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(host, |mut st: marrow.SimState| {
+            st.service_bus.calls.truncate(0u64)
+        })
+        tf.park(p, empty())
+        assert !tf.probed && !tf.enabled && tf.svc == 0u64 && !tf.parked.contains(p)
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(host, |mut st: marrow.SimState| {
+            for ci in 0u64..st.service_bus.calls.len() {
+                assert st.service_bus.calls[ci].op != OP_FACTORY_SUBGRAPH_REMOVE
+            }
+        })
+
+        // Hot-reload recovers cleanly on next park.
+        marrow.sim_register_service_reply(host, svc, OP_FACTORY_SUBGRAPH_UPSERT, upsert_ack)
+        tf.park(p, empty())
+        assert tf.probed && tf.enabled && tf.svc == svc && tf.parked.contains(p)
+
+        // Case 2: Quarantine error on op14 settle resets probe/handle without calling op15 remove.
+        marrow.sim_register_service_error(host, svc, OP_FACTORY_SUBGRAPH_SETTLE, marrow.SERVICE_ERR_TRAPPED)
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(host, |mut st: marrow.SimState| {
+            st.service_bus.calls.truncate(0u64)
+        })
+        assert tf.settle(p, true, false) is .None
+        assert !tf.probed && !tf.enabled && tf.svc == 0u64 && !tf.parked.contains(p)
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(host, |mut st: marrow.SimState| {
+            for ci in 0u64..st.service_bus.calls.len() {
+                assert st.service_bus.calls[ci].op != OP_FACTORY_SUBGRAPH_REMOVE
+            }
+        })
+
+        // If provider stays quarantined on re-probe, probe caches disabled state (zero further spam).
+        marrow.sim_register_service_error(host, svc, OP_PING_STATUS, marrow.SERVICE_ERR_TRAPPED)
+        tf.park(p, empty())
+        assert tf.probed && !tf.enabled && tf.svc == 0u64
+    }
+}
